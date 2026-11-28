@@ -22,12 +22,7 @@ import { fileURLToPath, URL } from "node:url";
 const RUN_TIMEOUT_MS = 15 * 60 * 1000;
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const scaffold = fileURLToPath(
-  new URL(
-    "../node_modules/zotero-plugin-scaffold/bin/zotero-plugin.mjs",
-    import.meta.url,
-  ),
-);
+const scaffold = fileURLToPath(new URL("scaffold.mjs", import.meta.url));
 
 function runTests(env = {}) {
   const result = spawnSync(process.execPath, [scaffold, "test"], {
