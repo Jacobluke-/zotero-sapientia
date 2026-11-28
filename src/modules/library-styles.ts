@@ -49,6 +49,8 @@ export const LIBRARY_STYLES = `
   white-space: nowrap;
 }
 .sap-library-nav .sap-library-new-chat[aria-current="true"] { background: var(--sap-ui-selected); }
+#sap-library-wiki-toggle[aria-pressed="true"] { background: var(--sap-ui-selected); }
+#sap-library-wiki { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .sap-library-nav-actions {
   display: flex;
   flex-direction: column;

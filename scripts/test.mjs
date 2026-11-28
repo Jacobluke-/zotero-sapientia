@@ -83,4 +83,6 @@ process.exitCode = process.argv.includes("--library-restart")
   ? runRestart("test/library-window", "SAPIENTIA_TEST_LIBRARY_PHASE")
   : process.argv.includes("--marginalia-restart")
     ? runRestart("test/marginalia-native", "SAPIENTIA_TEST_MARGINALIA_PHASE")
-    : runTests();
+    : process.argv.includes("--wiki-restart")
+      ? runRestart("test/wiki-store", "SAPIENTIA_TEST_WIKI_PHASE")
+      : runTests();

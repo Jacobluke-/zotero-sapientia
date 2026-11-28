@@ -11,8 +11,8 @@ import {
   use,
 } from "./helpers";
 
-// Runs last: after Zotero has quit, the plugin cannot come back within the
-// same process, because its registrations are only removed by a real restart.
+// Keep this file after the other suites because the quit path leaves
+// registrations in place for Zotero to remove on restart.
 describe("Zotero quitting", function () {
   this.timeout(60000);
 

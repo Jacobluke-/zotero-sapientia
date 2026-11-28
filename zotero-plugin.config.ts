@@ -43,6 +43,18 @@ export default defineConfig({
         outfile: `.scaffold/build/addon/content/scripts/${pkg.config.addonRef}.js`,
       },
       {
+        entryPoints: ["src/modules/wiki/graph-renderer.ts"],
+        bundle: true,
+        target: "firefox115",
+        outfile: ".scaffold/build/addon/content/scripts/wiki-graph.js",
+      },
+      {
+        entryPoints: ["src/modules/wiki/graph-worker.ts"],
+        bundle: true,
+        target: "firefox115",
+        outfile: ".scaffold/build/addon/content/scripts/wiki-graph-worker.js",
+      },
+      {
         entryPoints: ["node_modules/katex/dist/katex.min.css"],
         bundle: true,
         loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },
@@ -60,6 +72,9 @@ export default defineConfig({
   // Every test run must end on its own, including when it is started by a
   // script or an agent, so a watch loop never keeps a Zotero instance alive.
   test: {
+    prefs: process.env.SAPIENTIA_WIKI_GRAPH_PROFILE
+      ? { "webgl.force-enabled": true }
+      : {},
     // `SAPIENTIA_TEST_ENTRY=test/scratch npm test` runs one directory only.
     entries: process.env.SAPIENTIA_TEST_ENTRY ?? "test",
     watch: false,

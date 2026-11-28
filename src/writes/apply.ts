@@ -13,7 +13,9 @@ import {
 
 type TrackChanges = (item: Zotero.Item, ...fields: string[]) => void;
 
-async function transaction<T>(run: (track: TrackChanges) => Promise<T>) {
+export async function runItemTransaction<T>(
+  run: (track: TrackChanges) => Promise<T>,
+) {
   const affected = new Map<Zotero.Item, string[]>();
   try {
     return await Zotero.DB.executeTransaction(() =>
@@ -127,7 +129,7 @@ export async function applyWrite(
     tagDeletionAllowed?: () => boolean;
   },
 ): Promise<{ target: WriteTarget; status: "applied" | "unchanged" } | null> {
-  return transaction(async (track) => {
+  return runItemTransaction(async (track) => {
     if (signal.aborted) return null;
     if (!(permissions?.writeAllowed ?? writeAllowed)())
       throw new Error("Zotero is in read-only mode.");

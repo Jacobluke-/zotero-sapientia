@@ -215,6 +215,39 @@ async function runTurn(id, session, prompt) {
     sessionUpdate: "user_message_chunk",
     content: { type: "text", text },
   });
+  if (text.startsWith("Build a paper and concept wiki proposal")) {
+    const { pages, wiki } = JSON.parse(prompt[1].text);
+    const evidence = [{ page: 1, quote: pages[0].text.trim() }];
+    const second = evidence[0].quote.startsWith("other-wiki-reader");
+    const existingKey = wiki.find(({ aliases }) =>
+      aliases.includes("Source marker"),
+    )?.key;
+    chunk(
+      JSON.stringify({
+        summary: "Wiki ingestion fixture",
+        findings: [
+          {
+            text: second
+              ? "The marker differs in the second source."
+              : "The first source contains the marker.",
+            evidence,
+          },
+        ],
+        concepts: [
+          {
+            id: "marker",
+            title: second ? "Source marker" : "Wiki fixture marker",
+            definition: "A marker in the source.",
+            aliases: ["Source marker"],
+            ...(existingKey ? { existingKey } : {}),
+            evidence,
+          },
+        ],
+        relationships: [],
+      }),
+    );
+    return end("end_turn");
+  }
   switch (command) {
     case "library-run-progress": {
       const delay = Math.min(5000, Number(rest[0]) || 450);
