@@ -82,7 +82,7 @@ GitHub Actions runs lint, type checking, the isolated Zotero fixture suite, and 
 2. Create and push the exact `releaseTag` on the tested `master` commit. The tag run builds, tests, and publishes the XPI and its SHA-256 checksum. An npm prerelease version publishes as a GitHub prerelease and updates the beta feed. A stable version updates the stable feed.
 3. Download `sapientia.xpi` and `sapientia.xpi.sha256` from the release, check the files with `shasum -a 256 -c sapientia.xpi.sha256`, and install the XPI through Zotero's **Tools > Plugins** menu.
 
-To switch from a beta to `v0.1`, install the stable XPI manually. Zotero sorts `v0.1` below the beta versions.
+To switch from `0.1.7-beta.4` to `0.1.1`, install the stable XPI manually. Zotero considers the beta version newer.
 
 ## Acknowledgments
 
