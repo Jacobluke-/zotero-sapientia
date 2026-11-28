@@ -82,7 +82,8 @@ describe("Wiki from the paper Agent", function () {
       await send();
       await until(review);
       review()!.querySelector<HTMLButtonElement>(".sap-write-approve")!.click();
-      await until(() => hasWikiPaper(first.parentItem!));
+      await until(() => plugin().chat.getState().execution === "idle");
+      assert.isTrue(await hasWikiPaper(first.parentItem!));
       assert.isFalse(await hasWikiPaper(second.parentItem!));
       assert.equal(first.parentItem!.getField("title"), sourceTitle);
       const page = (await listWikiPages()).find(
@@ -94,8 +95,6 @@ describe("Wiki from the paper Agent", function () {
         quote,
         url: `${pdfURI(first)}?page=1`,
       });
-      await until(() => plugin().chat.getState().execution === "idle");
-
       host.Zotero_Tabs.select(otherTab);
       await send();
       await until(review);
@@ -103,7 +102,8 @@ describe("Wiki from the paper Agent", function () {
         "A marker identified in both sources. The papers report different markers.";
       assert.include(review()!.textContent, synthesis);
       review()!.querySelector<HTMLButtonElement>(".sap-write-approve")!.click();
-      await until(() => hasWikiPaper(second.parentItem!));
+      await until(() => plugin().chat.getState().execution === "idle");
+      assert.isTrue(await hasWikiPaper(second.parentItem!));
       const updated = (await listWikiPages()).find(
         ({ title }) => title === "Wiki fixture marker",
       );
@@ -116,7 +116,6 @@ describe("Wiki from the paper Agent", function () {
           ),
         [first.key, second.key],
       );
-      await until(() => plugin().chat.getState().execution === "idle");
       assert.lengthOf(
         (await agent.received()).filter(
           ({ method }) => method === "session/prompt",
