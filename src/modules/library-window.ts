@@ -1,4 +1,10 @@
-import { PanelLeftClose, PanelLeftOpen, SquarePen, Trash2 } from "lucide";
+import {
+  BookOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  SquarePen,
+  Trash2,
+} from "lucide";
 import { config } from "../../package.json";
 import { ChatController, type ChatState } from "../chat/controller";
 import {
@@ -18,6 +24,8 @@ import { createChatView, type ChatView } from "./sidebar/view";
 import { h, iconButton, lucideIcon, setIconButton } from "./ui/dom";
 import { createConfirmation, dismissOnEscape } from "./ui/overlay";
 import { ensureUIStyles } from "./ui/styles";
+import { createWikiBrowser } from "./wiki/browser";
+import { listWikiPages } from "./wiki/store";
 
 export const LIBRARY_BUTTON_ID = "sapientia-library-agent-button";
 
@@ -43,6 +51,7 @@ export function createLibraryWindow() {
     let disposed = false;
     let changing = Promise.resolve();
     let mode: "chat" | "run" = "chat";
+    let wikiOpen = false;
     let inspectedMessage: string | undefined;
     let runTrigger: HTMLButtonElement | undefined;
     let progressPreference: boolean | undefined;
@@ -80,6 +89,7 @@ export function createLibraryWindow() {
         "aria-label": newChatLabel,
         title: newChatLabel,
         click: () => {
+          if (wikiOpen) setWikiOpen(false);
           if (currentChat?.chat.getState().messages.length === 0) {
             currentChat.view.element.querySelector("textarea")?.focus();
             return;
@@ -93,6 +103,51 @@ export function createLibraryWindow() {
     const surface = h(doc, "main", {
       class: "sap-ui-panel sap-library-surface",
     });
+    const wikiSurface = h(doc, "div", { id: "sap-library-wiki" });
+    wikiSurface.hidden = true;
+    const wiki = createWikiBrowser(
+      wikiSurface,
+      listWikiPages,
+      (url) => Zotero.getMainWindow()?.ZoteroPane.loadURI(url),
+      (open) => {
+        shell.dataset.network = String(open);
+      },
+    );
+    const wikiLabel = getString("wiki-title");
+    const wikiToggle = h(
+      doc,
+      "button",
+      {
+        id: "sap-library-wiki-toggle",
+        type: "button",
+        class: "sap-ui-button sap-library-new-chat",
+        "data-variant": "quiet",
+        "aria-label": wikiLabel,
+        title: wikiLabel,
+        "aria-controls": wikiSurface.id,
+        "aria-pressed": "false",
+        click: () => setWikiOpen(!wikiOpen),
+      },
+      lucideIcon(doc, BookOpen, 15),
+      h(doc, "span", {}, wikiLabel),
+    );
+    const wikiObserver = Zotero.Notifier.registerObserver(
+      {
+        async notify(event, type, ids) {
+          if (!wikiOpen || type !== "item") return;
+          if (
+            event === "delete" ||
+            ids.some((id) => {
+              const item = Zotero.Items.get(Number(id));
+              return item && item.isNote();
+            })
+          )
+            await wiki.show();
+        },
+      },
+      ["item"],
+      "sapientia-wiki",
+    );
     const runView = createLibraryRun(doc, {
       closeProgress,
       openRun,
@@ -117,8 +172,9 @@ export function createLibraryWindow() {
       "div",
       { class: "sap-library-inspector-slot" },
       runView.progress,
+      wiki.network,
     );
-    surface.append(runView.run);
+    surface.append(runView.run, wikiSurface);
     const toggle = iconButton(
       doc,
       getString("library-hide-history"),
@@ -138,7 +194,14 @@ export function createLibraryWindow() {
         doc,
         "nav",
         { class: "sap-library-nav", "aria-label": chatsLabel },
-        h(doc, "div", { class: "sap-library-nav-actions" }, toggle, newChat),
+        h(
+          doc,
+          "div",
+          { class: "sap-library-nav-actions" },
+          toggle,
+          newChat,
+          wikiToggle,
+        ),
         history,
       ),
       surface,
@@ -146,6 +209,16 @@ export function createLibraryWindow() {
     );
     const narrow = win.matchMedia("(max-width: 900px)");
     narrow?.addEventListener("change", renderWorkspace);
+
+    function setWikiOpen(open: boolean) {
+      wikiOpen = open;
+      wikiSurface.hidden = !open;
+      wikiToggle.setAttribute("aria-pressed", String(open));
+      updateChatSelection();
+      if (open) void wiki.show();
+      else wiki.hide();
+      renderWorkspace();
+    }
 
     function openRun(messageId?: string, trigger?: HTMLButtonElement) {
       mode = "run";
@@ -184,16 +257,17 @@ export function createLibraryWindow() {
       const hasRun = Boolean(
         state?.messages.some(({ role }) => role === "assistant"),
       );
-      const showProgress = hasRun && (progressPreference ?? !narrow?.matches);
+      const showProgress =
+        !wikiOpen && hasRun && (progressPreference ?? !narrow?.matches);
       shell.dataset.progress = String(showProgress);
       shell.dataset.presentation = mode;
-      runView.run.hidden = mode !== "run";
+      runView.run.hidden = wikiOpen || mode !== "run";
       if (!showProgress && runView.progress.contains(doc.activeElement))
         focusProgressToggle();
       runView.progress.toggleAttribute("inert", !showProgress);
       runView.progress.setAttribute("aria-hidden", String(!showProgress));
       if (currentChat) {
-        currentChat.view.element.hidden = mode !== "chat";
+        currentChat.view.element.hidden = wikiOpen || mode !== "chat";
         const button =
           currentChat.view.element.querySelector<HTMLButtonElement>(
             ".sap-library-progress-toggle",
@@ -266,8 +340,10 @@ export function createLibraryWindow() {
                 "data-variant": "quiet",
                 title: entry.title,
                 "data-thread-id": entry.id,
-                "aria-current": entry.id === selected ? "true" : null,
-                click: () => select(entry.id),
+                click: () => {
+                  if (wikiOpen) setWikiOpen(false);
+                  select(entry.id);
+                },
               },
               h(doc, "span", {}, entry.title),
             ),
@@ -275,9 +351,21 @@ export function createLibraryWindow() {
           );
         }),
       );
+      updateChatSelection();
+    }
+
+    function updateChatSelection() {
+      let hasSelectedThread = false;
+      for (const button of threads.querySelectorAll("button[data-thread-id]")) {
+        const current =
+          !wikiOpen && button.getAttribute("data-thread-id") === selected;
+        if (current) hasSelectedThread = true;
+        if (current) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+      }
       newChat.setAttribute(
         "aria-current",
-        String(!entries.some(({ id }) => id === selected)),
+        String(!wikiOpen && !hasSelectedThread),
       );
     }
 
@@ -418,6 +506,8 @@ export function createLibraryWindow() {
 
     return async () => {
       disposed = true;
+      Zotero.Notifier.unregisterObserver(wikiObserver);
+      wiki.dispose();
       narrow?.removeEventListener("change", renderWorkspace);
       runView.destroy();
       await changing;

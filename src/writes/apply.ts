@@ -13,7 +13,9 @@ import {
 
 type TrackChanges = (item: Zotero.Item, ...fields: string[]) => void;
 
-async function transaction<T>(run: (track: TrackChanges) => Promise<T>) {
+export async function runItemTransaction<T>(
+  run: (track: TrackChanges) => Promise<T>,
+) {
   const affected = new Map<Zotero.Item, string[]>();
   try {
     return await Zotero.DB.executeTransaction(() =>
@@ -36,7 +38,10 @@ async function transaction<T>(run: (track: TrackChanges) => Promise<T>) {
 async function apply(
   change: Exclude<
     ApprovedChange,
-    { operation: "create_collection" | "report_metadata_unresolved" }
+    {
+      operation:
+        "create_collection" | "report_metadata_unresolved" | "update_wiki";
+    }
   >,
   track: TrackChanges,
   canDeleteTags: () => boolean,
@@ -120,14 +125,17 @@ async function apply(
 }
 
 export async function applyWrite(
-  change: Exclude<ApprovedChange, { operation: "report_metadata_unresolved" }>,
+  change: Exclude<
+    ApprovedChange,
+    { operation: "report_metadata_unresolved" | "update_wiki" }
+  >,
   signal: AbortSignal,
   permissions?: {
     writeAllowed?: () => boolean;
     tagDeletionAllowed?: () => boolean;
   },
 ): Promise<{ target: WriteTarget; status: "applied" | "unchanged" } | null> {
-  return transaction(async (track) => {
+  return runItemTransaction(async (track) => {
     if (signal.aborted) return null;
     if (!(permissions?.writeAllowed ?? writeAllowed)())
       throw new Error("Zotero is in read-only mode.");

@@ -121,14 +121,16 @@ describe("Reader marginals", function () {
         doc.querySelector(
           `svg.sap-marginalia-connectors path[data-annotation-key="${annotation.key}"][d]`,
         ) as unknown as SVGPathElement | null;
-      const toggle = () =>
-        doc.querySelector<HTMLButtonElement>(".sap-marginalia-toggle");
       assert.exists(nativeQuote());
       assert.notExists(preview());
       const originalLeft = viewer.container.getBoundingClientRect().left;
       const originalWidth = viewer.container.getBoundingClientRect().width;
       Zotero.Prefs.set(pref, true, true);
       await waitFor("the enhanced native card", () => preview());
+      assert.notExists(
+        doc.querySelector(".sap-marginalia-toggle"),
+        "Marginalia uses the native reader sidebar control",
+      );
       assert.strictEqual(row(highlight), originalRow);
       assert.notExists(doc.querySelector(".sap-marginalia-card"));
       assert.equal(viewer.container.getBoundingClientRect().left, originalLeft);
@@ -311,13 +313,10 @@ describe("Reader marginals", function () {
         connector(),
       );
 
-      toggle()!.click();
+      Zotero.Prefs.set(pref, false, true);
       await waitFor(
         "the native card to return to its original display",
-        () =>
-          toggle()?.getAttribute("aria-pressed") === "false" &&
-          !preview() &&
-          !connector(),
+        () => !preview() && !connector(),
       );
       assert.notEqual(win.getComputedStyle(nativeQuote()!)?.display, "none");
       assert.exists(
@@ -325,7 +324,7 @@ describe("Reader marginals", function () {
           ".sap-marginalia-ask-footer .sap-marginalia-preview-ask",
         ),
       );
-      toggle()!.click();
+      Zotero.Prefs.set(pref, true, true);
       await waitFor(
         "the enhanced card and connector after re-enabling",
         () => preview() && connector(),

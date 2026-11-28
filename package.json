@@ -23,12 +23,13 @@
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "start": "zotero-plugin serve",
-    "build": "zotero-plugin build && tsc --noEmit",
+    "build": "node scripts/scaffold.mjs build && tsc --noEmit",
     "lint:check": "prettier --check . && eslint .",
     "lint:fix": "prettier --write . && eslint . --fix",
     "test": "node scripts/test.mjs",
     "test:library-restart": "node scripts/test.mjs --library-restart",
     "test:marginalia-restart": "node scripts/test.mjs --marginalia-restart",
+    "test:wiki-restart": "node scripts/test.mjs --wiki-restart",
     "test:typecheck": "tsc --noEmit -p test/tsconfig.json",
     "update-deps": "npm update --save"
   },
@@ -36,9 +37,12 @@
     "@agentclientprotocol/sdk": "^2.12.0",
     "@mdit/plugin-cjk-friendly": "^1.0.0",
     "@mdit/plugin-katex": "^1.2.1",
+    "graphology": "^0.26.0",
+    "graphology-layout-forceatlas2": "^0.10.1",
     "katex": "^0.19.1",
     "lucide": "^1.80.0",
     "markdown-it": "^15.0.3",
+    "sigma": "^3.0.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {

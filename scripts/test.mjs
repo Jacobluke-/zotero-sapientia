@@ -22,12 +22,7 @@ import { fileURLToPath, URL } from "node:url";
 const RUN_TIMEOUT_MS = 15 * 60 * 1000;
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const scaffold = fileURLToPath(
-  new URL(
-    "../node_modules/zotero-plugin-scaffold/bin/zotero-plugin.mjs",
-    import.meta.url,
-  ),
-);
+const scaffold = fileURLToPath(new URL("scaffold.mjs", import.meta.url));
 
 function runTests(env = {}) {
   const result = spawnSync(process.execPath, [scaffold, "test"], {
@@ -83,4 +78,6 @@ process.exitCode = process.argv.includes("--library-restart")
   ? runRestart("test/library-window", "SAPIENTIA_TEST_LIBRARY_PHASE")
   : process.argv.includes("--marginalia-restart")
     ? runRestart("test/marginalia-native", "SAPIENTIA_TEST_MARGINALIA_PHASE")
-    : runTests();
+    : process.argv.includes("--wiki-restart")
+      ? runRestart("test/wiki-store", "SAPIENTIA_TEST_WIKI_PHASE")
+      : runTests();

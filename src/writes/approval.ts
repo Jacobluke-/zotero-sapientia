@@ -1,4 +1,5 @@
 import { redactor } from "../utils/log";
+import { applyWikiUpdate } from "../modules/wiki/store";
 import { applyWrite } from "./apply";
 import type {
   ApprovedChange,
@@ -87,7 +88,10 @@ export class WriteApprovals {
       };
       signal.addEventListener("abort", cancel, { once: true });
       if (
-        this.permissions.direct?.() ||
+        (this.permissions.direct?.() &&
+          !proposal.operations.some(
+            ({ operation }) => operation === "update_wiki",
+          )) ||
         proposal.operations.every(
           ({ operation }) => operation === "report_metadata_unresolved",
         )
@@ -114,6 +118,10 @@ export class WriteApprovals {
       try {
         if (change.operation === "report_metadata_unresolved") {
           outcome = unresolvedOutcome(change);
+        } else if (change.operation === "update_wiki") {
+          if (!this.canWrite()) throw new Error("Zotero is in read-only mode.");
+          await applyWikiUpdate(change.change);
+          outcome = { target, operation, status: "applied" };
         } else {
           const result = await applyWrite(change, signal, this.permissions);
           if (result === null) break;

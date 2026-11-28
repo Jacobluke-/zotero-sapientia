@@ -226,6 +226,12 @@ type ItemChange = (
 export type ApprovedChange =
   | ItemChange
   | {
+      operation: "update_wiki";
+      target: ItemIdentity;
+      change: import("../modules/wiki/store").WikiReview;
+      note?: never;
+    }
+  | {
       operation: "create_collection";
       target: Exclude<WriteTarget, ItemIdentity>;
       change: {

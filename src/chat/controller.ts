@@ -1045,7 +1045,7 @@ function promptBlocks(
   if (paper && toolTurnId) {
     blocks.push({
       type: "text",
-      text: `Use the zotero-sapientia tools with turnId "${toolTurnId}". For PDF reads, prefer a page or range when the relevant pages are known. Cite the exact page URI returned by the tool.${writeAllowed() ? " Use propose_zotero_write for requested updates and wait for user approval. For notes, use create_note to make a child note, or read_paper_notes then edit_note with the exact noteKey and complete replacement HTML to edit an existing note. Read current tags before proposing tag changes." : " Zotero writes are disabled in read-only mode."}`,
+      text: `Use the zotero-sapientia tools with turnId "${toolTurnId}". For PDF reads, prefer a page or range when the relevant pages are known. Cite the exact page URI returned by the tool.${writeAllowed() ? ` Use propose_zotero_write for requested updates and wait for user approval. For notes, use create_note to make a child note, or read_paper_notes then edit_note with the exact noteKey and complete replacement HTML to edit an existing note. Read current tags before proposing tag changes.${paper.attachment ? " When the user asks to add or update this paper in the Wiki, call read_wiki_context, read the active PDF and annotations, then use propose_wiki_update and wait for approval. Write the Wiki and concept content in English, with verbatim evidence quotations in their original language." : ""}` : " Zotero writes are disabled in read-only mode."}`,
     });
   }
   if (tagItems?.length && toolTurnId) {

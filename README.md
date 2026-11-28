@@ -37,6 +37,14 @@ The Agent can create collections, update their membership, propose tags, and cor
 
 Zotero stores the conversation in its local profile. When the Agent cannot reopen the previous ACP session, the next prompt includes a recap of up to 12 turns and 48 KiB. To continue an interrupted job, send a new request.
 
+## Library Wiki and Concept Network
+
+Open a PDF attached to a paper in **My Library**, then ask the Agent in the Reader sidebar to add it to the Wiki. Use an Agent that supports HTTP MCP and enable write approval in the composer. Review the proposed notes, relationships, and PDF excerpts in chat, then approve the batch to save it. The Agent writes Wiki prose in English and keeps evidence quotations in the language of the source.
+
+Open **Wiki** in the Library Agent window to search by title, alias, or summary. Select a result to inspect findings and relationships, then open its source directly at the quoted page. **Concept Network** opens the global or one-hop graph. The list and details work when WebGL is unavailable. Zotero stores paper pages as child notes and concept pages as standalone notes in **Sapientia Wiki**. The graph is rebuilt from those notes.
+
+Paper pages retain source-specific findings and citations. The Agent reads the Wiki catalog and related pages before updating concepts, then revises their synthesis to reflect agreements, disagreements, limitations, and open questions. Updating a paper replaces its contribution and preserves manual text and evidence from other papers. This adapts [Karpathy's LLM Wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and [Cognitio's paper and concept instructions](https://github.com/TerenceLiu98/cognitio/tree/a83c6e4a3ff256f4d17d291ff5f6216239f338ea/src-tauri/resources/skills/llmwiki) to Zotero.
+
 ## Approve writes
 
 When reading an attached PDF, the agent can propose updates to the parent Zotero item's type, bibliographic fields, and creators. The approval card shows the old and new values, including fields cleared when switching types.
@@ -52,6 +60,7 @@ The approval card follows the public interaction design of the [affectUI Approva
 - Set `ZOTERO_PLUGIN_ZOTERO_BIN_PATH` to the Zotero executable and run `npm test` for integration tests in an isolated Zotero profile and library.
 - Run `npm run test:library-restart` with the same executable setting to check Library Agent continuity across two Zotero processes using the same isolated profile and library.
 - Run `npm run test:marginalia-restart` to verify a native comment survives a restart and appears beside the page.
+- Run `npm run test:wiki-restart` to verify Wiki notes, search, and the derived graph across two Zotero processes. See [Concept Network profiling](docs/wiki-graph-profile.md) for the large-graph test.
 - Set `SAPIENTIA_TEST_CODEX_ACP` to the absolute path of an authenticated Codex ACP adapter to also run the live paper test. It sends synthetic fixture data to the configured provider and checks a single-page answer, a selected passage, a range summary, and a sidebar citation jump.
 - Run `npm run test:typecheck` for the test and source types and `npm run lint:check` for formatting and lint.
 - For interactive development with `npm start`, see `.env.example` for Zotero profile and data directory settings.

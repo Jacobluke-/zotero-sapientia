@@ -1,7 +1,5 @@
-import { PanelLeft } from "lucide";
 import { config } from "../../../package.json";
-import { getString } from "../../utils/locale";
-import { h, iconButton } from "../ui/dom";
+import { h } from "../ui/dom";
 import { ensureUIStyles } from "../ui/styles";
 import type { AnnotationSource } from "./annotation";
 import {
@@ -297,54 +295,22 @@ function attachSidebar(doc: Document, reader: Reader, actions: ReaderActions) {
 export function mountMarginaliaReader(actions: ReaderActions) {
   const readers = new Map<Reader, ReturnType<typeof mountReader>>();
 
-  function mountReader(
-    reader: Reader,
-    doc: Document,
-    append: (button: HTMLButtonElement) => void,
-  ) {
-    let active = true;
+  function mountReader(reader: Reader, doc: Document) {
     const sidebar = attachSidebar(doc, reader, actions);
-    const button = iconButton(
-      doc,
-      getString("marginalia-reader-toolbar"),
-      PanelLeft,
-      () => {
-        active = !active || !doc.body?.classList.contains("sidebar-open");
-        if (active) {
-          if (!doc.body?.classList.contains("sidebar-open"))
-            doc
-              .querySelector<HTMLButtonElement>(".toolbar .sidebar-toggle")
-              ?.click();
-          reader._internalReader?.setSidebarView("annotations");
-        }
-        sync();
-      },
-      "toolbar-button sap-marginalia-toggle",
-    );
-    button.dataset.tabstop = "1";
-    append(button);
 
     function sync() {
-      const enabled = actions.enabled();
-      button.hidden = !enabled;
-      button.setAttribute("aria-pressed", String(active && enabled));
-      button.classList.toggle("active", active && enabled);
-      sidebar.setEnhanced(active && enabled);
+      sidebar.setEnhanced(actions.enabled());
     }
 
     doc.defaultView!.addEventListener("unload", dispose, { once: true });
     function dispose() {
       doc.defaultView?.removeEventListener("unload", dispose);
       sidebar.dispose();
-      button.remove();
       readers.delete(reader);
     }
     sync();
     return {
       sync,
-      appendTo(append: (control: HTMLButtonElement) => void) {
-        if (!button.isConnected) append(button);
-      },
       refresh() {
         sync();
         sidebar.refresh();
@@ -356,26 +322,17 @@ export function mountMarginaliaReader(actions: ReaderActions) {
   const toolbar: _ZoteroTypes.Reader.EventHandler<"renderToolbar"> = ({
     reader,
     doc,
-    append,
   }) => {
-    if (!reader._item?.isPDFAttachment()) return;
-    const mounted = readers.get(reader);
-    if (mounted) mounted.appendTo(append);
-    else readers.set(reader, mountReader(reader, doc, append));
+    if (!readers.has(reader) && reader._item?.isPDFAttachment())
+      readers.set(reader, mountReader(reader, doc));
   };
   Zotero.Reader.registerEventListener("renderToolbar", toolbar, config.addonID);
   function findOpenReaders() {
     for (const reader of Zotero.Reader._readers) {
       if (readers.has(reader) || !reader._item?.isPDFAttachment()) continue;
       const doc = reader._iframeWindow?.document;
-      const slot = doc?.querySelector(".toolbar .custom-sections");
-      if (doc && slot)
-        readers.set(
-          reader,
-          mountReader(reader, doc, (button) =>
-            slot.append(h(doc, "div", { class: "section" }, button)),
-          ),
-        );
+      if (doc?.getElementById("sidebarToggle"))
+        readers.set(reader, mountReader(reader, doc));
     }
   }
   const notifier = Zotero.Notifier.registerObserver(

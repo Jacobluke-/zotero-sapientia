@@ -215,6 +215,81 @@ async function runTurn(id, session, prompt) {
     sessionUpdate: "user_message_chunk",
     content: { type: "text", text },
   });
+  if (text === "把这篇论文加入 Wiki") {
+    const instructions = prompt.find((block) =>
+      block.text?.includes("call read_wiki_context"),
+    );
+    const turnId = /turnId "([^"]+)"/.exec(instructions?.text)?.[1];
+    const server = session.mcpServers[0];
+    const call = async (name, args = {}) => {
+      const result = await callZoteroTool(server, name, { turnId, ...args });
+      if (result?.isError) throw new Error(result.content[0].text);
+      return JSON.parse(result.content[0].text);
+    };
+    const { instructions: wikiInstructions, wiki } =
+      await call("read_wiki_context");
+    if (
+      !instructions?.text.includes(
+        "Write the Wiki and concept content in English",
+      ) ||
+      !wikiInstructions.some((instruction) =>
+        instruction.includes(
+          "English regardless of the request or source language",
+        ),
+      )
+    ) {
+      throw new Error(
+        "The Wiki did not instruct the agent to write in English",
+      );
+    }
+    const { pages } = await call("read_current_paper", { page: 1 });
+    await call("read_paper_annotations");
+    const evidence = [{ page: 1, quote: pages[0].text.trim() }];
+    const second = evidence[0].quote.startsWith("wiki-other-tab");
+    const existingKey = wiki.find(({ aliases }) =>
+      aliases.includes("Source marker"),
+    )?.key;
+    if (second) {
+      const prior = await call("read_wiki_context", { pageKey: existingKey });
+      const sourceKey = prior.links.find(
+        ({ label }) => label === "Discussed in",
+      ).targetKey;
+      const source = await call("read_wiki_context", { pageKey: sourceKey });
+      if (
+        source.findings[0].evidence[0].quote !==
+        "Le marqueur figure dans la source."
+      ) {
+        throw new Error("The Wiki lost the prior source's evidence");
+      }
+    }
+    const result = await call("propose_wiki_update", {
+      paperTitle: second ? "Other Tab" : "The Marker in the Source",
+      summary: "Wiki ingestion fixture",
+      findings: [
+        {
+          text: second
+            ? "The marker differs in the second source."
+            : "The first source contains the marker.",
+          evidence,
+        },
+      ],
+      concepts: [
+        {
+          id: "marker",
+          title: second ? "Source marker" : "Wiki fixture marker",
+          definition: second
+            ? "A marker identified in both sources. The papers report different markers."
+            : "A marker in the source.",
+          aliases: ["Source marker"],
+          ...(existingKey ? { existingKey } : {}),
+          evidence,
+        },
+      ],
+      relationships: [],
+    });
+    chunk(result.status);
+    return end("end_turn");
+  }
   switch (command) {
     case "library-run-progress": {
       const delay = Math.min(5000, Number(rest[0]) || 450);
