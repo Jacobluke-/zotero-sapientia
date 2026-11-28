@@ -13,7 +13,6 @@ import { openAnnotationDraft } from "./modules/marginalia/editor";
 import { mountMarginaliaReader } from "./modules/marginalia/reader";
 import { mountSelectionShortcut } from "./modules/marginalia/shortcut";
 import { mountChatSidebar } from "./modules/sidebar/section";
-import { registerWikiReader } from "./modules/wiki/reader";
 import { UserError } from "./utils/errors";
 import { installGlobals } from "./utils/globals";
 import { getString, initLocale } from "./utils/locale";
@@ -55,7 +54,6 @@ export function createPlugin(): Plugin {
   let marginaliaObserver: symbol | undefined;
   let disposeMarginalia: (() => void) | undefined;
   let disposeSelectionShortcut: (() => void) | undefined;
-  let disposeWikiReader: (() => void) | undefined;
 
   /** Makes the log and the interface mask every credential the agents are given. */
   function refreshSecrets(): void {
@@ -149,7 +147,6 @@ export function createPlugin(): Plugin {
       true,
     );
     disposeMarginalia = marginalia.dispose;
-    disposeWikiReader = registerWikiReader();
     disposeSelectionShortcut = mountSelectionShortcut({
       capture: (reader, annotation) =>
         captureAnnotationSource(reader._item, annotation),
@@ -184,7 +181,6 @@ export function createPlugin(): Plugin {
           Zotero.Prefs.unregisterObserver(marginaliaObserver);
         disposeMarginalia?.();
         disposeSelectionShortcut?.();
-        disposeWikiReader?.();
         // When Zotero itself is quitting there is no interface left to remove.
         if (!appShutdown) {
           release();

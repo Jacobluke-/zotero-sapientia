@@ -44,6 +44,7 @@ function proposal(
 ): WikiProposal {
   const evidence = [{ page, quote }];
   return {
+    paperTitle: "Fixture paper",
     summary: finding,
     findings: [{ text: finding, evidence }],
     concepts: [
@@ -156,10 +157,25 @@ describe("Zotero-native Library Wiki", function () {
         });
         host.Zotero_Tabs.close(activeReader()!.tabID);
         const graph = buttons().find(
-          (button) => button.textContent?.trim() === "Concept Network",
+          (button) => button.getAttribute("aria-label") === "Concept Network",
         );
+        assert.exists(graph, "the graph toggle has an accessible name");
+        assert.equal(graph!.textContent?.trim(), "");
+        assert.exists(graph!.querySelector("svg"));
+        assert.equal(graph!.title, "Concept Network");
         graph!.click();
         assert.equal(graph!.getAttribute("aria-expanded"), "true");
+        const panel = win.document.getElementById("sap-wiki-network")!;
+        assert.exists(panel.closest(".sap-library-inspector-slot"));
+        assert.isFalse(panel.hasAttribute("inert"));
+        assert.exists(
+          win.document.querySelector('.sap-library-shell[data-network="true"]'),
+        );
+        panel
+          .querySelector<HTMLButtonElement>(".sap-wiki-close-network")!
+          .click();
+        assert.equal(graph!.getAttribute("aria-expanded"), "false");
+        assert.isTrue(panel.hasAttribute("inert"));
       } finally {
         win.close();
       }
@@ -175,6 +191,7 @@ describe("Zotero-native Library Wiki", function () {
       "wiki-alpha page one",
       "First paper reports an increase",
     );
+    first.paperTitle = "First paper";
     await update(a.source, first);
     const saved = await listWikiPages();
     const shared = saved.find(({ title }) => title === "Robust Signal")!;
@@ -204,8 +221,35 @@ describe("Zotero-native Library Wiki", function () {
       shared.key,
       2,
     );
+    second.paperTitle = "Second paper";
     second.concepts[1].existingKey = baseline.key;
-    await update(b.source, second);
+    const synthesis =
+      "A signal that survives perturbation. The studies disagree about the direction of change.";
+    second.concepts[0].definition = synthesis;
+    const originalPaperHTML = note.getNote();
+    const review = await prepareWikiUpdate(
+      b.source,
+      second,
+      await listWikiPages(),
+    );
+    assert.equal(
+      review.changes.find(({ title }) => title === "Robust Signal")?.summary,
+      synthesis,
+    );
+    await applyWikiUpdate(review);
+    const synthesized = (await listWikiPages()).find(
+      ({ key }) => key === shared.key,
+    )!;
+    assert.equal(synthesized.summary, synthesis);
+    assert.sameMembers(
+      synthesized.links
+        .filter(({ label }) => label === "Discussed in")
+        .flatMap(({ evidence }) =>
+          evidence.map(({ attachmentKey }) => attachmentKey),
+        ),
+      [a.source.attachmentKey, b.source.attachmentKey],
+    );
+    assert.equal(note.getNote(), originalPaperHTML);
     note.setNote(
       note
         .getNote()

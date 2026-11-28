@@ -1,5 +1,18 @@
 import { z } from "zod";
 import {
+  PROPOSE_WIKI_UPDATE,
+  READ_WIKI_CONTEXT,
+  wikiContext,
+  wikiContextInput,
+  wikiUpdateInput,
+} from "../modules/wiki/ingest";
+import type { WikiPage } from "../modules/wiki/model";
+import {
+  hasWikiPaper,
+  listWikiPages,
+  prepareWikiUpdate,
+} from "../modules/wiki/store";
+import {
   itemIdentifier,
   libraryWriteInputSchema,
   libraryWriteSchema,
@@ -69,6 +82,15 @@ export interface PaperToolOptions {
   writeAllowed?: () => boolean;
   tagDeletionAllowed?: () => boolean;
 }
+
+const wikiTurns = new WeakMap<
+  AbortSignal,
+  {
+    snapshot: WikiPage[];
+    pages: Map<number, string>;
+    alreadyInWiki: boolean;
+  }
+>();
 
 const readers = {
   read_paper_metadata: {
@@ -160,13 +182,14 @@ export function listPaperTools(options: PaperToolOptions = {}) {
       schema,
     ),
   );
+  const writesEnabled = (options.writeAllowed ?? writeAllowed)();
   if (options.library) {
     for (const [name, { description, schema }] of Object.entries(
       libraryReaders,
     ))
       reads.push(readTool(name, description, schema));
   }
-  return (options.writeAllowed ?? writeAllowed)()
+  return writesEnabled
     ? [
         ...reads,
         {
@@ -184,6 +207,30 @@ export function listPaperTools(options: PaperToolOptions = {}) {
             openWorldHint: false,
           },
         },
+        ...(!options.library
+          ? [
+              readTool(
+                READ_WIKI_CONTEXT,
+                "Read the personal Zotero Wiki catalog and instructions for the current PDF. After opening the catalog, pass a pageKey to read one existing Wiki page and its evidence before synthesizing updates.",
+                wikiContextInput,
+              ),
+              {
+                name: PROPOSE_WIKI_UPDATE,
+                description:
+                  "Propose adding or updating the current PDF in the Wiki. First call read_wiki_context, then read_current_paper and read_paper_annotations. Supply exact quotations and their physical page numbers. Wait for the user's approval result.",
+                inputSchema: z.toJSONSchema(wikiUpdateInput, {
+                  target: "draft-7",
+                  io: "input",
+                }),
+                annotations: {
+                  readOnlyHint: false,
+                  destructiveHint: true,
+                  idempotentHint: false,
+                  openWorldHint: false,
+                },
+              },
+            ]
+          : []),
       ]
     : reads;
 }
@@ -338,6 +385,111 @@ export async function callPaperTool(
   options: PaperToolOptions = {},
 ) {
   const allowed = options.writeAllowed ?? writeAllowed;
+  if (
+    !options.library &&
+    (name === READ_WIKI_CONTEXT || name === PROPOSE_WIKI_UPDATE)
+  ) {
+    if (!allowed()) return toolError("Zotero is in read-only mode.");
+    const update =
+      name === PROPOSE_WIKI_UPDATE
+        ? wikiUpdateInput.safeParse(input)
+        : undefined;
+    const context =
+      name === READ_WIKI_CONTEXT
+        ? wikiContextInput.safeParse(input)
+        : undefined;
+    const parsed = update ?? context!;
+    if (!parsed.success)
+      return toolError(
+        `Invalid arguments for ${name}: ${z.prettifyError(parsed.error)}`,
+      );
+    const turn = active(parsed.data.turnId);
+    if (!turn?.paper || turn.signal.aborted)
+      return toolError("Wiki updates require an active paper turn.");
+    const paper = turn.paper;
+    const args = { turnId: parsed.data.turnId };
+    const item = currentItem(paper, args);
+    const attachment = item && currentAttachment(item, paper, args);
+    if (!isPersonalPaper(item) || !attachment)
+      return toolError(
+        "Open an attached PDF in My Library to update the Wiki.",
+      );
+    try {
+      const authorized = () =>
+        allowed() && turnIsActive(turn, active(parsed.data.turnId));
+      let state = wikiTurns.get(turn.signal);
+      if (context?.success) {
+        const { pageKey } = context.data;
+        if (pageKey) {
+          if (!state)
+            return toolError(
+              "Open the Wiki catalog before reading a Wiki page.",
+            );
+          const page = state.snapshot.find(({ key }) => key === pageKey);
+          return page
+            ? toolResult(page)
+            : toolError("That Wiki page is not in this turn's catalog.");
+        }
+        if (state)
+          return toolResult({
+            ...wikiContext(state.snapshot),
+            alreadyInWiki: state.alreadyInWiki,
+          });
+        const [snapshot, alreadyInWiki] = await Promise.all([
+          listWikiPages(),
+          hasWikiPaper(item),
+        ]);
+        if (!authorized())
+          return toolError(
+            "The turn or its write permission is no longer active.",
+          );
+        state = wikiTurns.get(turn.signal) ?? {
+          snapshot,
+          alreadyInWiki,
+          pages: new Map<number, string>(),
+        };
+        wikiTurns.set(turn.signal, state);
+        return toolResult({
+          ...wikiContext(state.snapshot),
+          alreadyInWiki: state.alreadyInWiki,
+        });
+      }
+      if (!update?.success || !state?.pages.size)
+        return toolError(
+          "Call read_wiki_context and read_current_paper before proposing an update.",
+        );
+      const review = await prepareWikiUpdate(
+        {
+          libraryID: paper.libraryID,
+          paperKey: paper.itemKey,
+          attachmentKey: attachment.key,
+          pages: [...state.pages].map(([page, text]) => ({ page, text })),
+        },
+        update.data,
+        state.snapshot,
+      );
+      if (!authorized())
+        return toolError(
+          "The turn or its write permission is no longer active.",
+        );
+      const result = await handoff(
+        {
+          operations: [
+            { operation: "update_wiki", target: paper, change: review },
+          ],
+        },
+        turn.signal,
+      );
+      const outcome = result?.outcomes[0];
+      if (outcome?.status === "failed")
+        return toolError(outcome.error ?? "The Wiki update failed.");
+      if (outcome?.status === "applied")
+        return toolResult({ status: "completed" });
+      return toolResult({ status: result?.status ?? "cancelled" });
+    } catch (error) {
+      return toolError(writeError(error));
+    }
+  }
   if (name === PROPOSE_ZOTERO_WRITE) {
     if (!allowed()) return toolError("Zotero is in read-only mode.");
     const parsed = (
@@ -571,6 +723,14 @@ export async function callPaperTool(
         if (authorized()) {
           if (!("pages" in result)) return result;
           turn.recordPdfRead?.(result.pages);
+          const wiki = wikiTurns.get(turn.signal);
+          if (
+            wiki &&
+            result.attachmentKey === turn.paper?.attachment?.itemKey
+          ) {
+            for (const { page, text } of result.pages)
+              wiki.pages.set(page, text);
+          }
           return toolResult(result);
         }
       } catch {

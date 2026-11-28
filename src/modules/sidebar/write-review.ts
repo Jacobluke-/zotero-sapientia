@@ -1,5 +1,6 @@
 import {
   Check,
+  BookOpen,
   ChevronDown,
   CircleAlert,
   FilePenLine,
@@ -19,6 +20,7 @@ import {
   type WriteOutcome,
 } from "../../writes/request";
 import { h, iconButton, lucideIcon } from "../ui/dom";
+import { renderWikiReview } from "../wiki/review";
 
 const labels: Record<ApprovedChange["operation"], MessageId> = {
   create_note: "write-create-note",
@@ -30,6 +32,7 @@ const labels: Record<ApprovedChange["operation"], MessageId> = {
   add_to_collection: "write-add-to-collection",
   remove_from_collection: "write-remove-from-collection",
   report_metadata_unresolved: "write-report-metadata-unresolved",
+  update_wiki: "wiki-review-title",
 };
 const icons = {
   create_note: FilePlus2,
@@ -41,6 +44,7 @@ const icons = {
   add_to_collection: FolderPlus,
   remove_from_collection: FolderMinus,
   report_metadata_unresolved: CircleAlert,
+  update_wiki: BookOpen,
 };
 
 export function createWriteReview(doc: Document, writes: WriteApprovals) {
@@ -151,6 +155,17 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
     running: boolean,
     multiple: boolean,
   ) {
+    if (change.operation === "update_wiki") {
+      return h(
+        doc,
+        "li",
+        { class: "sap-write-row" },
+        renderWikiReview(doc, change.change),
+        outcome?.error
+          ? h(doc, "div", { class: "sap-write-error" }, outcome.error)
+          : null,
+      );
+    }
     const content = change.change;
     const target = outcome?.target ?? change.target;
     const collectionTarget =
@@ -462,7 +477,8 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
           operation === "edit_note" ||
           operation === "delete_tags" ||
           operation === "remove_from_collection" ||
-          operation === "update_metadata",
+          operation === "update_metadata" ||
+          operation === "update_wiki",
       );
       treatment = medium ? "medium" : "low";
       statusLabel = medium ? "write-risk-medium" : "write-risk-low";

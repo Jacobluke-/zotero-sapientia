@@ -237,7 +237,7 @@ export async function prepareWikiUpdate(
   const paperKey =
     previousPaper?.item.key ?? Zotero.Utilities.generateObjectKey();
   const titles = new Map(before.map(({ item, title }) => [item.key, title]));
-  const paperTitle = previousPaper?.title ?? paper.getDisplayTitle();
+  const paperTitle = previousPaper?.title ?? proposal.paperTitle;
   titles.set(paperKey, paperTitle);
   const concepts = new Map<string, NoteChange>();
   const ids = new Map<string, string>();
@@ -272,7 +272,7 @@ export async function prepareWikiUpdate(
     ].filter((alias) => alias !== title);
     const record: WikiRecord = {
       kind: "concept",
-      summary: prior?.summary ?? concept.definition,
+      summary: concept.definition,
       aliases,
       contributions: [
         ...(prior?.contributions.filter((part) => part.paperKey !== paperKey) ??

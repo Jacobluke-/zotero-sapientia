@@ -13,6 +13,7 @@ export function openWikiGraph(
   let signature = "";
   let selected = "";
   const win = container.ownerDocument!.defaultView!;
+  const appearance = win.matchMedia("(prefers-color-scheme: dark)");
   type LayoutCache = { signature: string; positions: Map<string, Point> };
   let globalLayout: LayoutCache | undefined;
   let localLayout: (LayoutCache & { scope: string }) | undefined;
@@ -27,8 +28,16 @@ export function openWikiGraph(
 
   function hide() {
     stopWorker();
+    appearance?.removeEventListener("change", refreshAppearance);
     renderer?.kill();
     renderer = undefined;
+  }
+
+  function refreshAppearance() {
+    renderer?.setSetting("labelColor", {
+      color: win.getComputedStyle(container)?.color ?? "#222",
+    });
+    renderer?.scheduleRefresh();
   }
 
   function layout(graph: Graph, scope: string, next: string) {
@@ -102,15 +111,14 @@ export function openWikiGraph(
           };
         graph.addNode(page.key, {
           ...point,
-          label: page.title,
-          color: page.kind === "concept" ? "#286e9f" : "#b26532",
-          size: page.kind === "concept" ? 6 : 4,
+          label: shortLabel(page.title),
+          color: page.kind === "concept" ? "#6083a2" : "#858b94",
+          size: page.kind === "concept" ? 5 : 3,
         });
       });
       for (const [source, target] of edges) {
         graph.mergeUndirectedEdge(source, target, {
-          size: 1,
-          color: "#87919c",
+          size: 0.6,
         });
       }
       stopWorker();
@@ -119,26 +127,68 @@ export function openWikiGraph(
         renderer = new Sigma(graph, container, {
           allowInvalidContainer: true,
           hideLabelsOnMove: true,
+          labelFont:
+            win.getComputedStyle(container)?.fontFamily ?? "sans-serif",
+          labelSize: 11,
+          labelDensity: 0.6,
+          labelGridCellSize: 155,
+          labelRenderedSizeThreshold: 4,
           labelColor: {
-            color:
-              container.ownerDocument!.defaultView!.getComputedStyle(container)
-                ?.color ?? "#222",
+            color: win.getComputedStyle(container)?.color ?? "#222",
+          },
+          defaultDrawNodeLabel(context, node, settings) {
+            if (!node.label) return;
+            context.font = `${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
+            context.fillStyle = settings.labelColor.color ?? node.color;
+            context.textBaseline = "middle";
+            const width = context.measureText(node.label).width;
+            const right = node.x + node.size + 4;
+            const left = node.x - node.size - width - 4;
+            const x = Math.max(
+              4,
+              right + width <= container.clientWidth - 4 ? right : left,
+            );
+            context.fillText(
+              node.label,
+              x,
+              node.y,
+              container.clientWidth - x - 4,
+            );
+          },
+          edgeReducer: (_edge, data) => ({
+            ...data,
+            color: appearance?.matches ? "#657583" : "#a1acb6",
+          }),
+          defaultDrawNodeHover(context, node) {
+            context.beginPath();
+            context.arc(node.x, node.y, node.size + 2, 0, 2 * Math.PI);
+            context.strokeStyle = node.color;
+            context.lineWidth = 1;
+            context.stroke();
           },
           nodeReducer: (node, data) => ({
             ...data,
             highlighted: node === selected,
-            forceLabel: node === selected,
+            size: node === selected ? data.size + 1 : data.size,
             zIndex: node === selected ? 1 : 0,
           }),
           zIndex: true,
         });
         renderer.on("clickNode", ({ node }) => select(node));
+        appearance?.addEventListener("change", refreshAppearance);
       }
       signature = next;
       layout(graph, scope, next);
     },
     hide,
   };
+}
+
+function shortLabel(title: string) {
+  const characters = [...title.replace(/\s+/g, " ").trim()];
+  return characters.length > 22
+    ? characters.slice(0, 21).join("").trimEnd() + "\u2026"
+    : characters.join("");
 }
 
 Object.assign(globalThis, { sapientiaOpenWikiGraph: openWikiGraph });

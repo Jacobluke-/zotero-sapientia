@@ -39,11 +39,11 @@ Zotero stores the conversation in its local profile. When the Agent cannot reope
 
 ## Library Wiki and Concept Network
 
-Set the **Library Agent Default** model in Sapientia settings. Open a PDF attached to a paper in **My Library** and choose **Add to Wiki** in the Reader toolbar. Review the proposed notes, relationships, and PDF excerpts, then approve the batch to save it. **Update Wiki** refreshes the same paper note and preserves manual text and evidence from other papers.
+Open a PDF attached to a paper in **My Library**, then ask the Agent in the Reader sidebar to add it to the Wiki. Use an Agent that supports HTTP MCP and enable write approval in the composer. Review the proposed notes, relationships, and PDF excerpts in chat, then approve the batch to save it. The Agent writes Wiki prose in English and keeps evidence quotations in the language of the source.
 
 Open **Wiki** in the Library Agent window to search by title, alias, or summary. Select a result to inspect findings and relationships, then open its source directly at the quoted page. **Concept Network** opens the global or one-hop graph. The list and details work when WebGL is unavailable. Zotero stores paper pages as child notes and concept pages as standalone notes in **Sapientia Wiki**. The graph is rebuilt from those notes.
 
-The ingest prompt adapts [Cognitio's paper and concept instructions](https://github.com/TerenceLiu98/cognitio/tree/a83c6e4a3ff256f4d17d291ff5f6216239f338ea/src-tauri/resources/skills/llmwiki) for Zotero notes and source review.
+Paper pages retain source-specific findings and citations. The Agent reads the Wiki catalog and related pages before updating concepts, then revises their synthesis to reflect agreements, disagreements, limitations, and open questions. Updating a paper replaces its contribution and preserves manual text and evidence from other papers. This adapts [Karpathy's LLM Wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and [Cognitio's paper and concept instructions](https://github.com/TerenceLiu98/cognitio/tree/a83c6e4a3ff256f4d17d291ff5f6216239f338ea/src-tauri/resources/skills/llmwiki) to Zotero.
 
 ## Approve writes
 

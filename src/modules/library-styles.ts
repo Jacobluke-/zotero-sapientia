@@ -21,7 +21,7 @@ export const LIBRARY_STYLES = `
 .sap-library-shell[data-history-collapsed="true"] {
   --sap-library-history-track: 36px;
 }
-.sap-library-shell[data-progress="true"] {
+.sap-library-shell:is([data-progress="true"], [data-network="true"]) {
   --sap-library-progress-track: calc(var(--sap-library-progress-width) + var(--sap-library-panel-gap));
 }
 .sap-library-shell > [hidden], .sap-library-surface > [hidden] { display: none !important; }
@@ -209,7 +209,7 @@ export const LIBRARY_STYLES = `
 }
 .sap-library-shortcuts button { color: var(--sap-ui-muted); }
 @media (max-width: 900px) {
-  .sap-library-shell[data-progress="true"] {
+  .sap-library-shell:is([data-progress="true"], [data-network="true"]) {
     --sap-library-progress-track: 0px;
   }
   .sap-library-inspector-slot {
@@ -227,7 +227,7 @@ export const LIBRARY_STYLES = `
   .sap-library-inspector-slot:dir(rtl) {
     transform: translateX(calc(-100% - var(--sap-ui-space-2)));
   }
-  .sap-library-shell[data-progress="true"] .sap-library-inspector-slot {
+  .sap-library-shell:is([data-progress="true"], [data-network="true"]) .sap-library-inspector-slot {
     transform: none;
     transition-delay: 0s;
     visibility: visible;

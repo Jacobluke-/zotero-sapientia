@@ -11,6 +11,9 @@ const excerpt = z.strictObject({
 const excerpts = z.array(excerpt).min(1).max(12);
 
 export const wikiProposalSchema = z.strictObject({
+  paperTitle: title.describe(
+    "The paper title in English. Translate a non-English title faithfully.",
+  ),
   summary: text,
   findings: z
     .array(z.strictObject({ text, evidence: excerpts }))
@@ -22,7 +25,9 @@ export const wikiProposalSchema = z.strictObject({
         id,
         existingKey: key.optional(),
         title,
-        definition: text,
+        definition: text.describe(
+          "The complete English definition and cumulative source synthesis, including supported disagreements and limitations.",
+        ),
         aliases: z.array(title).max(20),
         evidence: excerpts,
       }),

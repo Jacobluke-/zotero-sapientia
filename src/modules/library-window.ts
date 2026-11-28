@@ -105,8 +105,13 @@ export function createLibraryWindow() {
     });
     const wikiSurface = h(doc, "div", { id: "sap-library-wiki" });
     wikiSurface.hidden = true;
-    const wiki = createWikiBrowser(wikiSurface, listWikiPages, (url) =>
-      Zotero.getMainWindow()?.ZoteroPane.loadURI(url),
+    const wiki = createWikiBrowser(
+      wikiSurface,
+      listWikiPages,
+      (url) => Zotero.getMainWindow()?.ZoteroPane.loadURI(url),
+      (open) => {
+        shell.dataset.network = String(open);
+      },
     );
     const wikiLabel = getString("wiki-title");
     const wikiToggle = h(
@@ -167,6 +172,7 @@ export function createLibraryWindow() {
       "div",
       { class: "sap-library-inspector-slot" },
       runView.progress,
+      wiki.network,
     );
     surface.append(runView.run, wikiSurface);
     const toggle = iconButton(
@@ -208,6 +214,7 @@ export function createLibraryWindow() {
       wikiOpen = open;
       wikiSurface.hidden = !open;
       wikiToggle.setAttribute("aria-pressed", String(open));
+      updateChatSelection();
       if (open) void wiki.show();
       else wiki.hide();
       renderWorkspace();
@@ -333,7 +340,6 @@ export function createLibraryWindow() {
                 "data-variant": "quiet",
                 title: entry.title,
                 "data-thread-id": entry.id,
-                "aria-current": entry.id === selected ? "true" : null,
                 click: () => {
                   if (wikiOpen) setWikiOpen(false);
                   select(entry.id);
@@ -345,9 +351,21 @@ export function createLibraryWindow() {
           );
         }),
       );
+      updateChatSelection();
+    }
+
+    function updateChatSelection() {
+      let hasSelectedThread = false;
+      for (const button of threads.querySelectorAll("button[data-thread-id]")) {
+        const current =
+          !wikiOpen && button.getAttribute("data-thread-id") === selected;
+        if (current) hasSelectedThread = true;
+        if (current) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+      }
       newChat.setAttribute(
         "aria-current",
-        String(!entries.some(({ id }) => id === selected)),
+        String(!wikiOpen && !hasSelectedThread),
       );
     }
 

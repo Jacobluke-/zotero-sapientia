@@ -38,7 +38,10 @@ export async function runItemTransaction<T>(
 async function apply(
   change: Exclude<
     ApprovedChange,
-    { operation: "create_collection" | "report_metadata_unresolved" }
+    {
+      operation:
+        "create_collection" | "report_metadata_unresolved" | "update_wiki";
+    }
   >,
   track: TrackChanges,
   canDeleteTags: () => boolean,
@@ -122,7 +125,10 @@ async function apply(
 }
 
 export async function applyWrite(
-  change: Exclude<ApprovedChange, { operation: "report_metadata_unresolved" }>,
+  change: Exclude<
+    ApprovedChange,
+    { operation: "report_metadata_unresolved" | "update_wiki" }
+  >,
   signal: AbortSignal,
   permissions?: {
     writeAllowed?: () => boolean;
