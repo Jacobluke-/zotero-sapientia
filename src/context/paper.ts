@@ -1,7 +1,6 @@
 import { config } from "../../package.json";
 import {
   captureAnnotationSource,
-  captureStoredAnnotation,
   type AnnotationSource,
 } from "../modules/marginalia/annotation";
 
@@ -309,24 +308,6 @@ export function createPaperContext(
     refresh();
   };
 
-  const onAnnotation: _ZoteroTypes.Reader.EventHandler<
-    "renderSidebarAnnotationHeader"
-  > = ({ reader, doc, params, append }) => {
-    const attachment = reader._item;
-    if (reader !== activeReader(window) || !attachment?.isPDFAttachment())
-      return;
-    const key = params.annotation.key || params.annotation.id;
-    if (!key) return;
-    const annotation = Zotero.Items.getByLibraryAndKey(
-      attachment.libraryID,
-      key,
-    );
-    if (!annotation || annotation.parentID !== attachment.id) return;
-    const source = captureStoredAnnotation(annotation);
-    const selection = source && selectionFromAnnotation(source);
-    if (selection) append(askButton(reader, doc, selection, source));
-  };
-
   const notifier = Zotero.Notifier.registerObserver(
     { notify: refresh },
     ["tab", "item"],
@@ -337,12 +318,6 @@ export function createPaperContext(
     onPopup,
     config.addonID,
   );
-  if (annotationActions)
-    Zotero.Reader.registerEventListener(
-      "renderSidebarAnnotationHeader",
-      onAnnotation,
-      config.addonID,
-    );
   for (const el of listeners) el?.addEventListener("select", refresh);
 
   function setVisible(visible: boolean) {
@@ -363,11 +338,6 @@ export function createPaperContext(
     for (const el of listeners) el?.removeEventListener("select", refresh);
     Zotero.Notifier.unregisterObserver(notifier);
     Zotero.Reader.unregisterEventListener("renderTextSelectionPopup", onPopup);
-    if (annotationActions)
-      Zotero.Reader.unregisterEventListener(
-        "renderSidebarAnnotationHeader",
-        onAnnotation,
-      );
   }
 
   return {

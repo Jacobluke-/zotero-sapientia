@@ -23,16 +23,15 @@ async function open(attachment: Zotero.Item) {
   return active()!;
 }
 
-function askFrom(
+function askFromSelection(
   reader: _ZoteroTypes.ReaderInstance,
-  type: "renderTextSelectionPopup" | "renderSidebarAnnotationHeader",
   annotation: object,
 ) {
   const buttons: HTMLButtonElement[] = [];
   (
     Zotero.Reader as unknown as { _dispatchEvent(event: object): void }
   )._dispatchEvent({
-    type,
+    type: "renderTextSelectionPopup",
     reader,
     doc: mainWindow().document,
     params: { annotation },
@@ -100,8 +99,20 @@ describe("saving Reader conversations to Zotero annotations", function () {
     await mark.saveTx();
     try {
       const reader = await open(paper);
-      const ask = () =>
-        askFrom(reader, "renderSidebarAnnotationHeader", { id: mark.key });
+      await until(() =>
+        reader._iframeWindow?.document.querySelector("#sidebarToggle"),
+      );
+      const doc = reader._iframeWindow!.document;
+      if (!doc.body?.classList.contains("sidebar-open"))
+        doc.querySelector<HTMLButtonElement>("#sidebarToggle")!.click();
+      await until(() => doc.querySelector("#viewAnnotations"));
+      doc.querySelector<HTMLButtonElement>("#viewAnnotations")!.click();
+      const button = () =>
+        doc.querySelector<HTMLButtonElement>(
+          `[data-sidebar-annotation-id="${mark.key}"] .sap-marginalia-preview-ask`,
+        );
+      await until(button);
+      const ask = () => button()!.click();
       ask();
       assert.include(
         pane().querySelector(".sap-context-quote")?.textContent,
@@ -194,7 +205,7 @@ describe("saving Reader conversations to Zotero annotations", function () {
     );
     const other = await makePaper(fixture.dir, "Other PDF", "annotation-other");
     try {
-      askFrom(await open(first), "renderTextSelectionPopup", {
+      askFromSelection(await open(first), {
         text: passage,
         pageLabel: "1",
         position,

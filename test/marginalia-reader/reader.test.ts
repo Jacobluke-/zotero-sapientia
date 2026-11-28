@@ -18,372 +18,321 @@ async function waitFor(label: string, condition: () => unknown): Promise<void> {
 describe("Reader marginals", function () {
   this.timeout(60000);
 
-  it("anchors comments during Reader changes and syncs native edits both ways", async () => {
-    const wasStoring = Zotero.Debug.storing;
-    Zotero.Debug.setStore(true);
+  it("enhances native annotation cards and continuously connects visible notes to their highlights", async () => {
     const pref = `${config.prefsPrefix}.marginalia`;
-    const initial = Zotero.Prefs.get(pref, true);
-    assert.isFalse(initial);
+    const initial = Zotero.Prefs.get(pref, true) === true;
     const directory = await IOUtils.createUniqueDirectory(
       PathUtils.profileDir,
       "marginals",
     );
     const pdf = await makePaper(directory, "Marginal notes", "margin-notes");
-    const position = {
-      pageIndex: 0,
-      rects: [[40, 715, 138, 732]],
-    };
-    const fullQuote = `margin-notes\n${"Quoted line\n".repeat(8)}End of quote`;
-    const fullComment = `Native highlight comment 0\n${"Comment line\n".repeat(90)}End of comment`;
+    const position = { pageIndex: 0, rects: [[40, 715, 138, 732]] };
+    const formatted = [
+      "**Read this** and *take note*.",
+      "",
+      "- First item",
+      "- Second item with $x^2$",
+      "",
+      "$$",
+      String.raw`\frac{1}{2}`,
+      "$$",
+      "",
+      '<b id="untrusted-comment">Literal markup</b>',
+    ].join("\n");
+    const edited = "**Saved from Zotero**\nSecond line with $y^2$";
     const native = async (
-      type: "highlight" | "underline",
-      offset: number,
-      comment?: string,
+      index: number,
+      comment: string,
+      type: "highlight" | "underline" = "highlight",
     ) => {
       const item = new Zotero.Item("annotation");
+      const pageIndex = Number(index >= 3);
       item.libraryID = pdf.libraryID;
       item.parentID = pdf.id;
       item.annotationType = type;
-      item.annotationText =
-        type === "highlight" && offset === 0 && comment
-          ? fullQuote
-          : "margin-notes";
-      if (comment !== undefined) item.annotationComment = comment;
-      if (type === "highlight" && offset === 0 && comment)
-        item.addTag("Background");
+      item.annotationText = "Quoted PDF text";
+      item.annotationComment = comment;
       item.annotationColor = "#ffd400";
-      item.annotationPageLabel = "1";
-      item.annotationSortIndex = `00000|${String(offset).padStart(6, "0")}|00000`;
+      item.annotationPageLabel = String(pageIndex + 1);
+      item.annotationSortIndex = `${String(pageIndex).padStart(5, "0")}|${String(index).padStart(6, "0")}|00000`;
       item.annotationPosition = JSON.stringify({
-        pageIndex: 0,
-        rects: [[40, 715 - offset, 138, 732 - offset]],
+        pageIndex,
+        rects: [
+          type === "underline"
+            ? [447, 715 - index * 8, 545, 732 - index * 8]
+            : [40, 715 - index * 8, 138, 732 - index * 8],
+        ],
       });
+      if (index === 0) item.addTag("Background");
       await item.saveTx();
       return item;
     };
-    const withoutComment = await native("highlight", 0);
-    const highlight = await native("highlight", 0, fullComment);
-    const underline = await native(
-      "underline",
-      4,
-      "Native underline comment 4",
-    );
-    await native("highlight", 8, "Native highlight comment 8");
+    const highlight = await native(0, formatted);
+    const underline = await native(1, "Second visible comment", "underline");
+    const empty = await native(2, "");
+    for (let index = 3; index < 14; index++)
+      await native(index, `Page two comment ${index}`);
     const host = mainWindow();
+    Zotero.Prefs.set(pref, false, true);
     await Zotero.Reader.open(pdf.id);
     const reader = Zotero.Reader.getByTabID(host.Zotero_Tabs.selectedID)!;
     try {
-      const doc = () => reader._iframeWindow?.document;
-      const toggle = () =>
-        doc()?.querySelector<HTMLButtonElement>(".sap-marginalia-toggle");
-      const card = () =>
-        doc()?.querySelector<HTMLElement>(
-          `.sap-marginalia-card[data-annotation-key="${highlight.key}"]:not([hidden])`,
-        );
-      const comment = () => card()?.querySelector(".sap-marginalia-comment");
-      const markers = () =>
-        Array.from<HTMLButtonElement>(
-          doc()?.querySelectorAll<HTMLButtonElement>(
-            ".sap-marginalia-marker:not([hidden])",
-          ) ?? [],
-        );
-      await waitFor("the native PDF Reader toolbar", () =>
-        doc()?.querySelector(".toolbar"),
-      );
-      assert.isNotFalse(toggle()?.hidden);
-      Zotero.Prefs.set(pref, true, true);
       await waitFor(
-        "the enabled Reader toggle",
-        () => toggle()?.getAttribute("aria-pressed") === "true",
-      );
-      await waitFor(
-        "the PDF.js page view",
+        "the native PDF view",
         () =>
           readerPdfViews(reader)[0]?._iframeWindow?.PDFViewerApplication
             ?.pdfViewer?.pagesCount,
       );
       const view = readerPdfViews(reader)[0];
-      const app = view._iframeWindow!.PDFViewerApplication;
-      const viewer = app.pdfViewer!;
+      const win = reader._iframeWindow!;
+      const doc = win.document;
+      const viewer = view._iframeWindow!.PDFViewerApplication.pdfViewer!;
       await view.initializedPromise;
-      view._iframe.style.setProperty("width", "1000px", "important");
-      view.zoomPageWidth();
-      await waitFor("a wide viewport annotation card", card);
-      assert.notExists(
-        doc()?.querySelector(`[data-annotation-key="${withoutComment.key}"]`),
-      );
-      assert.isBelow(
-        viewer.container.getBoundingClientRect().width,
-        view._iframe.getBoundingClientRect().width - 160,
-        "page-width mode leaves room for annotations",
-      );
-      assert.equal(
-        view._iframeWindow!.getComputedStyle(viewer.container)?.scrollbarWidth,
-        "none",
-      );
-      await waitFor("a colored connector", () =>
-        doc()?.querySelector(".sap-marginalia-connectors path[d]"),
-      );
-      const wide = projectPdfMark(view, position)!;
-      assert.exists(wide, "the wide viewport projection");
-      const start = card()!.getBoundingClientRect();
-      assert.isTrue(
-        start.left >= wide.pageRight || start.right <= wide.pageLeft,
-      );
-      assert.include(card()!.textContent, "Page 1");
-      assert.include(card()!.textContent, "margin-notes");
-      assert.include(card()!.textContent, "Native highlight comment 0");
-      assert.equal(
-        card()!.querySelector(".sap-marginalia-tags")?.textContent,
-        "Background",
-      );
-      const button = (label: string) =>
-        card()!.querySelector<HTMLButtonElement>(
-          `button[aria-label="${label}"]`,
-        )!;
-      const quote = () => card()!.querySelector("blockquote")!;
-      const content = () =>
-        card()!.querySelector<HTMLElement>(".sap-marginalia-content")!;
-      assert.equal(card()!.dataset.expanded, "false");
-      assert.equal(
-        button("Expand note").getAttribute("aria-expanded"),
-        "false",
-      );
-      const previewHeight = quote().clientHeight;
-      const previewCommentHeight = comment()!.clientHeight;
-      button("Expand note").click();
-      assert.equal(card()!.dataset.expanded, "true");
-      await waitFor(
-        "the full quote and comment",
-        () =>
-          quote().clientHeight > previewHeight &&
-          comment()!.clientHeight > previewCommentHeight,
-      );
-      assert.equal(content().getAttribute("tabindex"), "0");
-      assert.isAbove(content().scrollHeight, content().clientHeight);
-      const layerBounds = content()
-        .closest(".sap-marginalia-layer")!
-        .getBoundingClientRect();
-      assert.isAtMost(
-        card()!.getBoundingClientRect().bottom,
-        layerBounds.bottom,
-      );
-      content().scrollTop = content().scrollHeight;
-      assert.isAbove(content().scrollTop, 0);
-      assert.equal(quote().textContent, fullQuote);
-      assert.equal(comment()?.textContent, fullComment);
-      button("Collapse note").click();
-      assert.equal(card()!.dataset.expanded, "false");
-      assert.equal(quote().clientHeight, previewHeight);
-      assert.exists(
-        doc()?.querySelector(
-          `[data-annotation-key="${underline.key}"]:not([hidden])`,
-        ),
-        "the nearby underline's card or marker",
-      );
-      const overlay = doc()!.querySelector(".sap-marginalia-layer")!;
-      const unrelated = doc()!.createElement("span");
-      doc()!.body!.append(unrelated);
-      unrelated.remove();
-      await Zotero.Promise.delay(100);
-      assert.isTrue(
-        doc()!.querySelector(".sap-marginalia-layer") === overlay,
-        "unrelated Reader updates leave the existing overlay mounted",
-      );
-      Zotero.Prefs.set(pref, false, true);
-      assert.notExists(doc()?.querySelector(".sap-marginalia-layer"));
-      Zotero.Prefs.set(pref, true, true);
-      await waitFor("the comment after enabling Marginalia again", card);
-      assert.lengthOf(doc()!.querySelectorAll(".sap-marginalia-layer"), 1);
-
-      highlight.annotationComment = "Changed through Zotero";
-      await highlight.saveTx();
-      await waitFor(
-        "the native edit appearing beside the page",
-        () => comment()?.textContent === "Changed through Zotero",
-      );
-      button("Comment actions").click();
-      const editMenu = card()!.querySelector(".sap-marginalia-options")!;
-      assert.isFalse(editMenu.hasAttribute("hidden"));
-      assert.equal(editMenu.textContent, "EditAsk");
-      const [editNote, askAgent] = editMenu.querySelectorAll<HTMLButtonElement>(
-        'button[role="menuitem"]',
-      );
-      const readerWindow = doc()!.defaultView!;
-      assert.equal(doc()!.activeElement, editNote);
-      editNote.dispatchEvent(
-        new readerWindow.KeyboardEvent("keydown", {
-          key: "ArrowDown",
-          bubbles: true,
-        }),
-      );
-      assert.equal(doc()!.activeElement, askAgent);
-      askAgent.dispatchEvent(
-        new readerWindow.KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-        }),
-      );
-      assert.isTrue(editMenu.hasAttribute("hidden"));
-      assert.equal(doc()!.activeElement, button("Comment actions"));
-      button("Comment actions").click();
-      editNote.click();
-      const editor = card()!.querySelector<HTMLTextAreaElement>("textarea")!;
-      assert.equal(editor.value, "Changed through Zotero");
-      button("AI actions").click();
-      const aiMenu = card()!.querySelector<HTMLElement>(
-        ".sap-marginalia-ai-menu",
-      )!;
-      assert.isFalse(aiMenu.hasAttribute("hidden"));
-      assert.deepEqual(
-        Array.from<HTMLButtonElement, string | undefined>(
-          aiMenu.querySelectorAll<HTMLButtonElement>("button"),
-          (action) => action.textContent?.trim(),
-        ),
-        ["Ask AI", "Make concise", "Polish", "Expand"],
-      );
-      button("AI actions").click();
-      button("Cancel").click();
-      assert.isTrue(
-        editor.closest(".sap-marginalia-editor")!.hasAttribute("hidden"),
-      );
-      assert.equal(highlight.annotationComment, "Changed through Zotero");
-      button("Comment actions").click();
-      editMenu.querySelector<HTMLButtonElement>("button")!.click();
-      editor.value = "Saved from the margin\n第二行";
-      button("Save").click();
-      await waitFor(
-        "the new comment text after Save",
-        () => comment()?.textContent === "Saved from the margin\n第二行",
-      );
-      assert.equal(
-        highlight.annotationComment,
-        "Saved from the margin\n第二行",
-      );
-      assert.equal(highlight.annotationType, "highlight");
-      assert.equal(highlight.annotationText, fullQuote);
-      assert.equal(highlight.annotationColor, "#ffd400");
-      assert.deepEqual(JSON.parse(highlight.annotationPosition), position);
-      assert.include(
-        JSON.stringify(reader._internalReader._state.annotations),
-        "Saved from the margin",
-      );
-
-      const unresized = view._iframe.getBoundingClientRect().width;
-      view._iframe.style.setProperty("width", "480px", "important");
-      await waitFor(
-        "the PDF viewport narrowing",
-        () => view._iframe.getBoundingClientRect().width < unresized,
-      );
-      await waitFor(
-        "the PDF viewport reclaiming its margins",
-        () => viewer.container.clientWidth > 440,
-      );
-      view.zoomPageWidth();
-      await Zotero.Promise.delay(100);
-      viewer.container.scrollTop = 0;
-      viewer.update();
-      const highlightMarker = () =>
-        markers().find(
-          ({ dataset }) => dataset.annotationKey === highlight.key,
+      const sidebarButton = () =>
+        doc.querySelector<HTMLButtonElement>("#sidebarToggle");
+      await waitFor("the native sidebar toggle", sidebarButton);
+      if (!doc.body?.classList.contains("sidebar-open"))
+        sidebarButton()!.click();
+      const annotationTab = () =>
+        doc.querySelector<HTMLButtonElement>("#viewAnnotations");
+      await waitFor("the native annotations tab", annotationTab);
+      annotationTab()!.click();
+      const row = (annotation: Zotero.Item) =>
+        doc.querySelector<HTMLElement>(
+          `#annotations [data-sidebar-annotation-id="${annotation.key}"]`,
         );
       await waitFor(
-        "multiple marker buttons at page-width zoom",
-        () => markers().length >= 2 && highlightMarker(),
+        "Zotero's original sidebar card",
+        () =>
+          doc.body?.classList.contains("sidebar-open") &&
+          row(highlight)?.getBoundingClientRect().width,
       );
-      const matching = highlightMarker()!;
-      matching.click();
-      await waitFor("the marker's collapsed preview card", card);
-      assert.equal(matching.getAttribute("aria-expanded"), "true");
-      assert.equal(card()!.dataset.expanded, "false");
-      button("Expand note").click();
-      assert.equal(card()!.dataset.expanded, "true");
-      button("Collapse note").click();
-      assert.equal(card()!.dataset.expanded, "false");
-      assert.equal(matching.getAttribute("aria-expanded"), "true");
-      const geometry = () => projectPdfMark(view, position);
-      const unrotated = geometry()!;
-      app.rotatePages(90);
-      await waitFor(
-        "the rotated annotation projection",
-        () => (geometry()?.left ?? 0) !== unrotated.left,
+      const originalRow = row(highlight)!;
+      const annotations = doc.querySelector<HTMLElement>("#annotations")!;
+      const nativeQuote = () =>
+        row(highlight)?.querySelector(".preview > .text");
+      const preview = (annotation = highlight) =>
+        row(annotation)?.querySelector<HTMLElement>(".sap-marginalia-preview");
+      const rendered = () =>
+        preview()?.querySelector<HTMLElement>(
+          ".sap-marginalia-rendered-comment",
+        );
+      const connector = (annotation = highlight) =>
+        doc.querySelector(
+          `svg.sap-marginalia-connectors path[data-annotation-key="${annotation.key}"][d]`,
+        ) as unknown as SVGPathElement | null;
+      const toggle = () =>
+        doc.querySelector<HTMLButtonElement>(".sap-marginalia-toggle");
+      assert.exists(nativeQuote());
+      assert.notExists(preview());
+      const originalLeft = viewer.container.getBoundingClientRect().left;
+      const originalWidth = viewer.container.getBoundingClientRect().width;
+      Zotero.Prefs.set(pref, true, true);
+      await waitFor("the enhanced native card", () => preview());
+      assert.strictEqual(row(highlight), originalRow);
+      assert.notExists(doc.querySelector(".sap-marginalia-card"));
+      assert.equal(viewer.container.getBoundingClientRect().left, originalLeft);
+      assert.equal(
+        viewer.container.getBoundingClientRect().width,
+        originalWidth,
       );
-      const rotated = geometry()!;
-      assert.notEqual(rotated.top, unrotated.top);
-      viewer.currentPageNumber = 2;
-      await waitFor(
-        "the first-page notes scrolling out of view",
-        () => !card() && !markers().length,
+      assert.equal(win.getComputedStyle(nativeQuote()!)?.display, "none");
+      assert.include(row(highlight)?.textContent, "Background");
+      assert.notExists(preview(empty));
+      assert.equal(
+        rendered()?.querySelector("strong")?.textContent,
+        "Read this",
       );
-      viewer.currentPageNumber = 1;
-      await waitFor(
-        "the notes returning on page one",
-        () => !!card() || markers().length > 0,
+      assert.equal(rendered()?.querySelector("em")?.textContent, "take note");
+      assert.lengthOf(rendered()!.querySelectorAll("ul li"), 2);
+      assert.lengthOf(rendered()!.querySelectorAll(".katex"), 2);
+      assert.equal(
+        rendered()
+          ?.querySelector(".katex-display annotation")
+          ?.textContent?.trim(),
+        String.raw`\frac{1}{2}`,
+      );
+      assert.notExists(rendered()?.querySelector("#untrusted-comment"));
+      assert.include(rendered()?.textContent, '<b id="untrusted-comment">');
+      await waitFor("KaTeX styles in the Reader", () => {
+        const formula = rendered()?.querySelector(".katex-mathml");
+        return (
+          formula && win.getComputedStyle(formula)?.position === "absolute"
+        );
+      });
+
+      const disclosure = () =>
+        preview()?.querySelector<HTMLButtonElement>(
+          ".sap-marginalia-preview-toggle",
+        );
+      const nativeComment = () =>
+        row(highlight)?.querySelector<HTMLElement>(
+          ".preview > .comment > .expandable-editor",
+        );
+      row(highlight)!.querySelector<HTMLElement>(".preview header")!.click();
+      await waitFor("Zotero to select the enhanced annotation", () =>
+        row(highlight)?.classList.contains("selected"),
+      );
+      assert.strictEqual(row(highlight), originalRow);
+      assert.equal(win.getComputedStyle(nativeQuote()!)?.display, "none");
+      assert.isAtMost(nativeComment()!.getBoundingClientRect().width, 1);
+
+      const ask = preview()?.querySelector(
+        ".sap-marginalia-preview-controls .sap-marginalia-preview-ask",
+      );
+      assert.equal(ask?.getAttribute("aria-label"), "Ask Agent");
+      assert.notExists(
+        row(highlight)?.querySelector(".preview header .wide-button"),
+      );
+      assert.exists(
+        row(empty)?.querySelector(
+          ".sap-marginalia-ask-footer .sap-marginalia-preview-ask",
+        ),
       );
 
-      await waitFor("the overlay narrowing with the viewer", () => {
-        const overlay = doc()?.querySelector(".sap-marginalia-layer");
-        return overlay && overlay.getBoundingClientRect().width < unresized;
+      assert.equal(disclosure()?.getAttribute("aria-expanded"), "false");
+      disclosure()!.click();
+      assert.equal(disclosure()?.getAttribute("aria-expanded"), "true");
+      const bounds = preview()!.getBoundingClientRect();
+      const style = win.getComputedStyle(preview()!)!;
+      assert.closeTo(
+        rendered()!.getBoundingClientRect().width,
+        bounds.width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
+        1,
+      );
+      assert.isAtLeast(
+        disclosure()!.getBoundingClientRect().top,
+        rendered()!.getBoundingClientRect().bottom,
+      );
+      disclosure()!.click();
+      assert.equal(disclosure()?.getAttribute("aria-expanded"), "false");
+
+      await waitFor(
+        "persistent connectors for both visible highlights",
+        () => connector() && connector(underline),
+      );
+      assert.notExists(connector(empty));
+      const path = connector()!;
+      const start = path.getPointAtLength(0);
+      const end = path.getPointAtLength(path.getTotalLength());
+      const card = row(highlight)!.getBoundingClientRect();
+      const viewerBounds = pdfViewBounds(view);
+      assert.closeTo(start.x, card.right, 2);
+      assert.isAtLeast(start.y, card.top);
+      assert.isAtMost(start.y, card.bottom);
+      assert.isAtLeast(end.x, viewerBounds.left);
+      assert.isAbove(end.x, start.x);
+      assert.isAtMost(end.x, projectPdfMark(view, position)!.right + 2);
+
+      preview()
+        ?.querySelector<HTMLButtonElement>(".sap-marginalia-preview-edit")!
+        .click();
+      const editor = () =>
+        row(highlight)?.querySelector<HTMLElement>(
+          '.comment .content[contenteditable="true"]',
+        );
+      await waitFor("Zotero's editable comment field", () => editor());
+      assert.equal(doc.activeElement, editor());
+      assert.equal(win.getComputedStyle(preview()!)?.display, "none");
+      assert.equal(win.getComputedStyle(editor()!)?.borderRadius, "7px");
+      assert.equal(win.getComputedStyle(editor()!)?.overflowY, "auto");
+      assert.equal(editor()!.innerText, formatted);
+      editor()!.innerText = edited;
+      editor()!.dispatchEvent(new win.Event("input", { bubbles: true }));
+      editor()!.blur();
+      await waitFor(
+        "the native raw comment to persist",
+        () => highlight.annotationComment === edited,
+      );
+      await waitFor(
+        "the preview to render the native edit",
+        () =>
+          rendered()?.querySelector("strong")?.textContent ===
+          "Saved from Zotero",
+      );
+      assert.isAbove(rendered()!.getBoundingClientRect().width, 0);
+      assert.isAtMost(nativeComment()!.getBoundingClientRect().width, 1);
+      assert.equal(
+        rendered()?.querySelector(".katex annotation")?.textContent,
+        "y^2",
+      );
+      assert.equal(highlight.annotationText, "Quoted PDF text");
+      assert.deepEqual(JSON.parse(highlight.annotationPosition), position);
+
+      annotations.scrollTop = annotations.scrollHeight;
+      await waitFor(
+        "connectors to disappear for scrolled-out sidebar cards",
+        () => !connector(),
+      );
+      annotations.scrollTop = 0;
+      await waitFor(
+        "connectors to return when the sidebar cards are visible",
+        () => connector(),
+      );
+
+      const beforeRotation = connector()?.getAttribute("d");
+      const app = view._iframeWindow!.PDFViewerApplication;
+      app.rotatePages(90);
+      await waitFor("the PDF connector to follow rotation", () => {
+        const next = connector()?.getAttribute("d");
+        return next && next !== beforeRotation;
       });
-      toggle()!.click();
-      assert.equal(toggle()!.getAttribute("aria-pressed"), "false");
-      assert.notExists(doc()?.querySelector(".sap-marginalia-layer"));
+      app.rotatePages(-90);
+      await waitFor("the original page orientation", () => {
+        const mark = projectPdfMark(view, position);
+        return mark && mark.right - mark.left > mark.bottom - mark.top;
+      });
+      viewer.currentPageNumber = 2;
+      await waitFor(
+        "first-page connectors to leave view when reading page two",
+        () => !connector(),
+      );
+      viewer.currentPageNumber = 1;
+      await waitFor("first-page connectors to return", () => connector());
+
+      sidebarButton()!.click();
+      await waitFor(
+        "connectors to disappear with the sidebar closed",
+        () => !connector(),
+      );
+      sidebarButton()!.click();
+      await waitFor("connectors after reopening the native sidebar", () =>
+        connector(),
+      );
+      doc.querySelector<HTMLButtonElement>("#viewThumbnail")!.click();
+      await waitFor(
+        "connectors to disappear on the thumbnails tab",
+        () => !connector(),
+      );
+      annotationTab()!.click();
+      await waitFor("connectors after restoring the annotations view", () =>
+        connector(),
+      );
+
       toggle()!.click();
       await waitFor(
-        "the visible overlay after re-enabling the toolbar toggle",
+        "the native card to return to its original display",
         () =>
-          toggle()?.getAttribute("aria-pressed") === "true" &&
-          doc()?.querySelector(".sap-marginalia-layer"),
+          toggle()?.getAttribute("aria-pressed") === "false" &&
+          !preview() &&
+          !connector(),
       );
-    } catch (cause) {
-      const errors = Services.console
-        .getMessageArray()
-        .map(({ message }) => message)
-        .filter((message) =>
-          /marginalia|Sapientia|permission denied/.test(message),
-        )
-        .slice(-12);
-      const debug = String(await Zotero.Debug.get())
-        .split("\n")
-        .filter((line) =>
-          /marginalia|observer handler|TypeError:|SecurityError:/.test(line),
-        )
-        .slice(-14);
-      const buttons = Array.from<Element>(
-        reader._iframeWindow?.document.querySelectorAll(
-          ".sap-marginalia-toggle",
-        ) ?? [],
-      ).map(({ outerHTML }) => String(outerHTML).slice(0, 180));
-      const view = readerPdfViews(reader)[0];
-      const doc = reader._iframeWindow?.document;
-      const geometry = view && {
-        bounds: pdfViewBounds(view),
-        mark: projectPdfMark(view, position),
-      };
-      const layout = {
-        geometry,
-        frameConnected: view?._iframe.isConnected,
-        frameBody: !!view?._iframeWindow?.document.body,
-        layers: doc?.querySelectorAll(".sap-marginalia-layer").length,
-        cards: doc?.querySelectorAll(".sap-marginalia-card:not([hidden])")
-          .length,
-        markers: doc?.querySelectorAll(".sap-marginalia-marker:not([hidden])")
-          .length,
-      };
-      throw new Error(
-        [
-          String(cause),
-          JSON.stringify(layout),
-          ...buttons,
-          ...errors,
-          ...debug,
-        ].join("\n"),
-        { cause },
+      assert.notEqual(win.getComputedStyle(nativeQuote()!)?.display, "none");
+      assert.exists(
+        row(highlight)?.querySelector(
+          ".sap-marginalia-ask-footer .sap-marginalia-preview-ask",
+        ),
+      );
+      toggle()!.click();
+      await waitFor(
+        "the enhanced card and connector after re-enabling",
+        () => preview() && connector(),
       );
     } finally {
-      Zotero.Prefs.set(pref, initial as boolean, true);
+      Zotero.Prefs.set(pref, initial, true);
       host.Zotero_Tabs.close(reader.tabID);
-      Zotero.Debug.setStore(wasStoring);
     }
   });
 });

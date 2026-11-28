@@ -6,10 +6,8 @@ import { renderSettingsPane } from "./modules/settings/pane";
 import { createLibraryWindow } from "./modules/library-window";
 import { rewriteMarginaliaDraft } from "./modules/marginalia/agent";
 import {
-  canEditAnnotation,
   captureAnnotationSource,
   captureStoredAnnotation,
-  saveAnnotationComment,
 } from "./modules/marginalia/annotation";
 import { openAnnotationDraft } from "./modules/marginalia/editor";
 import { mountMarginaliaReader } from "./modules/marginalia/reader";
@@ -48,12 +46,7 @@ export function createPlugin(): Plugin {
   let stopping = false;
   const sidebars = new Map<
     Window,
-    {
-      dispose(): void;
-      askFromAnnotation(
-        source: NonNullable<ReturnType<typeof captureStoredAnnotation>>,
-      ): void;
-    }
+    { sidebar: ReturnType<typeof mountChatSidebar>; dispose(): void }
   >();
   let prefsPaneID: string | null = null;
   let disposeSettingsPane: (() => void) | null = null;
@@ -73,12 +66,10 @@ export function createPlugin(): Plugin {
     const toolbar = library.mount(window);
     if (sidebar || toolbar) {
       sidebars.set(window, {
+        sidebar,
         dispose() {
           sidebar?.dispose();
           toolbar?.();
-        },
-        askFromAnnotation(source) {
-          sidebar?.askFromAnnotation(source);
         },
       });
     }
@@ -131,19 +122,13 @@ export function createPlugin(): Plugin {
     const pref = `${config.prefsPrefix}.marginalia`;
     const marginalia = mountMarginaliaReader({
       enabled: () => Zotero.Prefs.get(pref, true) === true,
-      ask(reader, annotation, draft?: string) {
-        const source = captureStoredAnnotation(annotation);
-        const window =
-          Zotero.getMainWindows().find(
-            (candidate) => candidate.Zotero_Tabs?._getTab(reader.tabID)?.tab,
-          ) ?? Zotero.getMainWindow();
-        if (source && window)
-          sidebars.get(window)?.askFromAnnotation({
-            ...source,
-            comment: draft ?? source.comment,
-          });
+      ask(reader, source) {
+        for (const [window, { sidebar }] of sidebars) {
+          if (window.Zotero_Tabs.selectedID !== reader.tabID) continue;
+          sidebar?.askAnnotation(source);
+          break;
+        }
       },
-      editable: canEditAnnotation,
       async rewrite(annotation, draft, action, signal) {
         const source = captureStoredAnnotation(annotation);
         if (!source) throw new UserError("marginalia-target-unavailable");
@@ -154,12 +139,6 @@ export function createPlugin(): Plugin {
           action,
           signal,
         );
-      },
-      async saveComment(annotation, comment, previousComment?: string) {
-        const source = captureStoredAnnotation(annotation);
-        if (!source)
-          throw new Error("The original Zotero annotation is unavailable.");
-        await saveAnnotationComment(source, comment, previousComment);
       },
     });
     marginaliaObserver = Zotero.Prefs.registerObserver(
