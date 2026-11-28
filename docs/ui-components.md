@@ -50,6 +50,11 @@ The migration is tracked in [#27, design tokens and inventory](https://github.co
 
 ## Zotero acceptance
 
+The Epic #26 reference captures were made in Zotero 10.0.9 using synthetic papers, annotations, and conversations. They cover both themes, a 330 px paper sidebar, and an 820 px Agent Run. The before captures use `0c2094c`. The after captures load the packaged XPI in an isolated profile.
+
+- [Before the AffectUI migration](ui-acceptance/affectui-before.jpg)
+- [After the AffectUI migration](ui-acceptance/affectui-after.jpg)
+
 Use a Zotero 10 test profile with a fixture Agent, a PDF with highlights and comments, and a past Library Agent conversation. Include before and after screenshots in the relevant pull request or issue. Record the Zotero version, light or dark appearance, and window or pane width beside each image.
 
 | Surface       | Visual states                                                                                           | Workflow checks                                                                                                                                                                             |
