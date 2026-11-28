@@ -16,6 +16,8 @@ import { LIBRARY_STYLES } from "./library-styles";
 import { CHAT_STYLES } from "./sidebar/styles";
 import { createChatView, type ChatView } from "./sidebar/view";
 import { h, iconButton, lucideIcon, setIconButton } from "./ui/dom";
+import { createConfirmation, dismissOnEscape } from "./ui/overlay";
+import { ensureUIStyles } from "./ui/styles";
 
 export const LIBRARY_BUTTON_ID = "sapientia-library-agent-button";
 
@@ -29,6 +31,7 @@ export function createLibraryWindow() {
 
   function mountWorkspace(doc: Document, root: Element) {
     const win = doc.defaultView!;
+    const releaseUIStyles = ensureUIStyles(doc);
     let selected: string | undefined;
     let currentChat:
       | {
@@ -55,54 +58,25 @@ export function createLibraryWindow() {
       threads,
     );
     const deleteTitle = getString("library-delete-chat");
-    const deleteHeading = h(doc, "h2", { id: "sap-library-delete-title" });
-    const deleteNotice = h(doc, "p", { role: "alert", hidden: true });
     let deleteTarget: string | undefined;
-    const deleteDialog = h(
-      doc,
-      "dialog",
-      {
-        class: "sap-library-delete-dialog",
-        "aria-labelledby": deleteHeading.id,
+    const deleteDialog = createConfirmation(doc, {
+      title: deleteTitle,
+      confirm: deleteTitle,
+      cancel: getString("prefs-agent-cancel"),
+      onConfirm() {
+        if (deleteTarget) removeChat(deleteTarget);
       },
-      deleteHeading,
-      deleteNotice,
-      h(
-        doc,
-        "div",
-        { class: "sap-library-delete-actions" },
-        h(
-          doc,
-          "button",
-          {
-            type: "button",
-            class: "sap-chat-button",
-            autofocus: true,
-            click: () => deleteDialog.close(),
-          },
-          getString("prefs-agent-cancel"),
-        ),
-        h(
-          doc,
-          "button",
-          {
-            type: "button",
-            class: "sap-chat-button sap-library-delete-confirm",
-            click: () => {
-              if (deleteTarget) removeChat(deleteTarget);
-            },
-          },
-          deleteTitle,
-        ),
-      ),
-    );
+    });
+    deleteDialog.element.classList.add("sap-library-delete-dialog");
+    deleteDialog.confirm.classList.add("sap-library-delete-confirm");
     const newChatLabel = getString("library-new-chat");
     const newChat = h(
       doc,
       "button",
       {
         type: "button",
-        class: "sap-library-new-chat",
+        class: "sap-ui-button sap-library-new-chat",
+        "data-variant": "quiet",
         "aria-label": newChatLabel,
         title: newChatLabel,
         click: () => {
@@ -116,13 +90,11 @@ export function createLibraryWindow() {
       lucideIcon(doc, SquarePen, 15),
       h(doc, "span", {}, newChatLabel),
     );
-    const surface = h(doc, "main", { class: "sap-library-surface" });
+    const surface = h(doc, "main", {
+      class: "sap-ui-panel sap-library-surface",
+    });
     const runView = createLibraryRun(doc, {
-      closeProgress: () => {
-        focusProgressToggle();
-        progressPreference = false;
-        renderWorkspace();
-      },
+      closeProgress,
       openRun,
       closeRun() {
         mode = "chat";
@@ -136,9 +108,10 @@ export function createLibraryWindow() {
       toggleProgress,
     });
     runView.progress.id = "sap-library-inspector";
-    runView.progress.classList.add("sap-library-inspector");
+    runView.progress.classList.add("sap-ui-panel", "sap-library-inspector");
     runView.progress.setAttribute("inert", "");
     runView.progress.setAttribute("aria-hidden", "true");
+    dismissOnEscape(runView.progress, closeProgress);
     const inspectorSlot = h(
       doc,
       "div",
@@ -160,7 +133,7 @@ export function createLibraryWindow() {
     const shell = h(
       doc,
       "div",
-      { class: "sap-library-shell" },
+      { class: "sap-ui sap-library-shell" },
       h(
         doc,
         "nav",
@@ -185,6 +158,12 @@ export function createLibraryWindow() {
 
     function toggleProgress() {
       progressPreference = shell.dataset.progress !== "true";
+      renderWorkspace();
+    }
+
+    function closeProgress() {
+      focusProgressToggle();
+      progressPreference = false;
       renderWorkspace();
     }
 
@@ -255,21 +234,36 @@ export function createLibraryWindow() {
       h(doc, "style", {}, CHAT_STYLES + LIBRARY_STYLES + LIBRARY_RUN_STYLES),
       shell,
     );
-    shell.append(deleteDialog);
+    shell.append(deleteDialog.element);
 
     function renderThreads(entries: LibraryThreadSummary[]) {
       heading.hidden = entries.length === 0;
       threads.replaceChildren(
-        ...entries.map((entry) =>
-          h(
+        ...entries.map((entry) => {
+          const deleteLabel = getString("library-delete-chat-title", {
+            title: entry.title,
+          });
+          const deleteButton = iconButton(
+            doc,
+            deleteLabel,
+            Trash2,
+            () => {
+              deleteTarget = entry.id;
+              deleteDialog.open(deleteLabel, deleteButton);
+            },
+            "sap-library-delete-thread",
+          );
+          return h(
             doc,
             "div",
-            { class: "sap-library-thread" },
+            { class: "sap-ui-list-row sap-library-thread" },
             h(
               doc,
               "button",
               {
                 type: "button",
+                class: "sap-ui-button",
+                "data-variant": "quiet",
                 title: entry.title,
                 "data-thread-id": entry.id,
                 "aria-current": entry.id === selected ? "true" : null,
@@ -277,23 +271,9 @@ export function createLibraryWindow() {
               },
               h(doc, "span", {}, entry.title),
             ),
-            iconButton(
-              doc,
-              getString("library-delete-chat-title", { title: entry.title }),
-              Trash2,
-              () => {
-                deleteTarget = entry.id;
-                deleteHeading.textContent = getString(
-                  "library-delete-chat-title",
-                  { title: entry.title },
-                );
-                deleteNotice.hidden = true;
-                deleteDialog.showModal();
-              },
-              "sap-library-delete-thread",
-            ),
-          ),
-        ),
+            deleteButton,
+          );
+        }),
       );
       newChat.setAttribute(
         "aria-current",
@@ -390,9 +370,7 @@ export function createLibraryWindow() {
     }
 
     function removeChat(id: string) {
-      const confirm = deleteDialog.querySelector<HTMLButtonElement>(
-        ".sap-library-delete-confirm",
-      )!;
+      const confirm = deleteDialog.confirm;
       confirm.disabled = true;
       changing = changing
         .then(async () => {
@@ -415,8 +393,10 @@ export function createLibraryWindow() {
             }
           } catch (error) {
             logError("Could not delete a Library Agent chat", error);
-            deleteNotice.textContent = getString("library-delete-chat-error");
-            deleteNotice.hidden = false;
+            deleteDialog.error.textContent = getString(
+              "library-delete-chat-error",
+            );
+            deleteDialog.error.hidden = false;
             if (wasSelected) await openChat(id);
           }
         })
@@ -442,6 +422,7 @@ export function createLibraryWindow() {
       runView.destroy();
       await changing;
       await closeChat();
+      releaseUIStyles();
     };
   }
 

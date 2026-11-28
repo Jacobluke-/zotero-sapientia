@@ -1,11 +1,16 @@
-import { SURFACE_STYLES } from "../ui/styles";
 import { ANSWER_STYLES } from "./answer-styles";
 import { COMPOSER_STYLES } from "./composer-styles";
 
 export const CHAT_STYLES =
-  SURFACE_STYLES +
   `
 .sap-chat {
+  --sap-control-size: var(--sap-ui-height);
+  --sap-control-radius: var(--sap-ui-radius-control);
+  --sap-menu-radius: var(--sap-ui-radius-panel);
+  --sap-menu-shadow: var(--sap-ui-shadow-2);
+  --sap-border: var(--sap-ui-border);
+  --sap-hover: var(--sap-ui-hover);
+  --sap-pressed: var(--sap-ui-selected);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -13,6 +18,7 @@ export const CHAT_STYLES =
   min-width: 0;
   height: 100%;
 }
+:where(.sap-chat, .sap-chat *) { scrollbar-width: none; }
 .sap-chat, .sap-chat * { box-sizing: border-box; font-family: inherit; }
 .sap-chat [hidden] { display: none !important; }
 .sap-chat-header {
@@ -179,6 +185,23 @@ export const CHAT_STYLES =
   color: var(--accent-blue);
   animation: sap-orb-turn 6s linear infinite;
 }
+.sap-writing-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--sap-ui-accent);
+}
+.sap-writing-icon svg {
+  transform-origin: 30% 80%;
+  animation: sap-pen-writing 1.15s ease-in-out infinite;
+}
+@keyframes sap-pen-writing {
+  0%, 100% { transform: translate(0, 0) rotate(-9deg); }
+  45% { transform: translate(2px, -1px) rotate(7deg); }
+  75% { transform: translate(1px, 1px) rotate(-4deg); }
+}
 .sap-thinking-orb > span {
   position: absolute;
   width: 1.4px;
@@ -220,35 +243,15 @@ export const CHAT_STYLES =
 .sap-thinking-step[data-status="in_progress"] .sap-thinking-step-icon { color: var(--accent-blue); }
 .sap-thinking-step[data-status="failed"] .sap-thinking-step-icon { color: var(--accent-red); }
 @media (prefers-reduced-motion: reduce) {
-  .sap-thinking-orb, .sap-thinking-orb > span, .sap-chat .sap-chat-dot { animation: none; }
+  .sap-thinking-orb, .sap-thinking-orb > span, .sap-writing-icon svg, .sap-chat .sap-chat-dot { animation: none; }
 }
 
 .sap-chat-button {
   flex: none;
   min-width: 52px;
-  min-height: var(--sap-control-size);
-  padding: 0 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--sap-control-radius);
-  background: var(--material-button);
-  color: var(--fill-primary);
-  font-size: inherit;
 }
-.sap-chat-button:hover:enabled { background: var(--sap-hover); }
-.sap-chat-button:enabled:active { background: var(--sap-pressed); }
-.sap-chat-button:disabled { color: var(--fill-tertiary); }
 .sap-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--sap-control-size);
   min-width: var(--sap-control-size);
-  height: var(--sap-control-size);
-  padding: 0;
-  border-color: transparent;
-  border-radius: var(--sap-control-radius);
-  background: transparent;
-  color: var(--fill-secondary);
 }
 .sap-write-review {
   flex: none;

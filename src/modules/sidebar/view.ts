@@ -4,7 +4,6 @@ import {
   FileOutput,
   MessageSquareText,
   PanelRight,
-  PenLine,
   Power,
   RotateCcw,
   ScanSearch,
@@ -29,7 +28,8 @@ import { createAnswer, type AnswerState } from "./answer";
 import { createAnswerSelection } from "./answer-selection";
 import { createComposer } from "./composer";
 import { createContextView, selectionSource } from "./context";
-import { thinkingOrb } from "./thinking-orb";
+import { thinkingOrb, writingIcon } from "./thinking-orb";
+import { ensureUIStyles } from "../ui/styles";
 import { createThinkingState } from "./thinking";
 import { createWriteReview } from "./write-review";
 
@@ -63,6 +63,7 @@ export function createChatView(
   context = createContextView(doc, undefined, chat.library),
   workspace?: LibraryWorkspace,
 ): ChatView {
+  const releaseUIStyles = ensureUIStyles(doc);
   const agentName = h(doc, "span", { class: "sap-chat-agent" });
   const statusLabel = h(doc, "span");
   const status = h(
@@ -77,7 +78,7 @@ export function createChatView(
     doc,
     "button",
     {
-      class: "sap-chat-button",
+      class: "sap-chat-button sap-ui-button",
       type: "button",
       click: () => void chat.restore(),
     },
@@ -86,7 +87,7 @@ export function createChatView(
   const notice = h(
     doc,
     "div",
-    { class: "sap-chat-notice", role: "alert" },
+    { class: "sap-chat-notice sap-ui-error", role: "alert" },
     noticeText,
     h(doc, "div", { class: "sap-chat-notice-actions" }, restore),
   );
@@ -130,7 +131,7 @@ export function createChatView(
         doc,
         "button",
         {
-          class: "sap-chat-button",
+          class: "sap-chat-button sap-ui-button",
           type: "button",
           click: () => chat.getState().agentPermission?.decide(false),
         },
@@ -140,7 +141,8 @@ export function createChatView(
         doc,
         "button",
         {
-          class: "sap-chat-button sap-agent-permission-allow",
+          class: "sap-chat-button sap-agent-permission-allow sap-ui-button",
+          "data-variant": "primary",
           type: "button",
           click: () => chat.getState().agentPermission?.decide(true),
         },
@@ -275,7 +277,11 @@ export function createChatView(
   const root = h(
     doc,
     "div",
-    { class: chat.library ? "sap-chat sap-library-chat" : "sap-chat" },
+    {
+      class: chat.library
+        ? "sap-ui sap-chat sap-library-chat"
+        : "sap-ui sap-chat",
+    },
     h(
       doc,
       "div",
@@ -462,17 +468,7 @@ export function createChatView(
           if (!status.hidden && status.dataset.phase !== phase) {
             status.dataset.phase = phase;
             status.replaceChildren(
-              writing
-                ? h(
-                    doc,
-                    "span",
-                    {
-                      class: "sap-library-writing-icon",
-                      "aria-hidden": "true",
-                    },
-                    lucideIcon(doc, PenLine, 16),
-                  )
-                : thinkingOrb(doc),
+              writing ? writingIcon(doc) : thinkingOrb(doc),
               getString(writing ? "answer-writing" : "thinking-running"),
             );
           }
@@ -603,6 +599,7 @@ export function createChatView(
     },
     setAnnotationSource,
     destroy() {
+      releaseUIStyles();
       unsubscribe();
       composer.destroy();
       answerSelection.destroy();

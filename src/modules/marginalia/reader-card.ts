@@ -17,6 +17,7 @@ import { formatError, UserError } from "../../utils/errors";
 import { getString } from "../../utils/locale";
 import { logWarn } from "../../utils/log";
 import { h, iconButton, lucideIcon } from "../ui/dom";
+import { menuNavigation } from "../ui/overlay";
 import type { PdfPosition } from "./geometry";
 
 type Reader = _ZoteroTypes.ReaderInstance;
@@ -63,18 +64,26 @@ export function createCard(
   const page = h(doc, "span", { class: "sap-marginalia-page" });
   const quote = h(doc, "blockquote");
   const comment = h(doc, "div", { class: "sap-marginalia-comment" });
+  const content = h(
+    doc,
+    "div",
+    { id: `${id}-content`, class: "sap-marginalia-content" },
+    quote,
+    comment,
+  );
   const tags = h(doc, "div", { class: "sap-marginalia-tags" });
   const connector = doc.createElementNS(
     "http://www.w3.org/2000/svg",
     "path",
   ) as unknown as SVGPathElement;
   const error = h(doc, "div", {
-    class: "sap-marginalia-error",
+    class: "sap-ui-error sap-marginalia-error",
     role: "alert",
     hidden: true,
   });
   const count = h(doc, "span", { class: "sap-marginalia-count" });
   const input = h(doc, "textarea", {
+    class: "sap-ui-field",
     rows: 1,
     "aria-label": getString("marginalia-reader-edit"),
     input: () => adjustEditor(),
@@ -88,19 +97,13 @@ export function createCard(
     "",
     ChevronDown,
     () => {
-      if (floating && expanded) {
-        toggle();
-        marker.focus();
-      } else {
-        expanded = !expanded;
-        syncExpansion();
-        schedule();
-      }
+      expanded = !expanded;
+      syncExpansion();
+      schedule();
     },
     "sap-marginalia-icon sap-marginalia-disclosure",
   );
-  disclosure.setAttribute("aria-controls", `${id}-comment`);
-  comment.id = `${id}-comment`;
+  disclosure.setAttribute("aria-controls", content.id);
   const menuButton = iconButton(
     doc,
     getString("marginalia-reader-actions"),
@@ -135,6 +138,9 @@ export function createCard(
       doc,
       "button",
       {
+        class: "sap-ui-button",
+        "data-variant": "quiet",
+        role: "menuitem",
         type: "button",
         click: () => {
           closeMenu();
@@ -155,7 +161,9 @@ export function createCard(
     doc,
     "div",
     {
-      class: "sap-marginalia-menu sap-marginalia-options",
+      class: "sap-ui-popover sap-marginalia-menu sap-marginalia-options",
+      role: "menu",
+      "aria-label": getString("marginalia-reader-actions"),
       hidden: true,
     },
     edit,
@@ -169,7 +177,9 @@ export function createCard(
     doc,
     "div",
     {
-      class: "sap-marginalia-menu sap-marginalia-ai-menu",
+      class: "sap-ui-popover sap-marginalia-menu sap-marginalia-ai-menu",
+      role: "menu",
+      "aria-label": getString("marginalia-reader-ai"),
       hidden: true,
     },
     menuItem(
@@ -200,7 +210,9 @@ export function createCard(
     [aiMenu, ai, "ai"],
   ] as const) {
     menu.id = `${id}-${suffix}`;
+    menuNavigation(menu);
     trigger.setAttribute("aria-controls", menu.id);
+    trigger.setAttribute("aria-haspopup", "menu");
     trigger.setAttribute("aria-expanded", "false");
   }
   const editor = h(
@@ -220,7 +232,7 @@ export function createCard(
     "article",
     {
       id,
-      class: "sap-marginalia-card",
+      class: "sap-ui-panel sap-marginalia-card",
       "data-annotation-key": original.key,
       hidden: true,
     },
@@ -234,8 +246,7 @@ export function createCard(
       menuButton,
       options,
     ),
-    quote,
-    comment,
+    content,
     editor,
     tags,
   );
@@ -248,13 +259,14 @@ export function createCard(
       return;
     if (openMenu) closeMenu();
     else if (editing) cancelEdit();
-    else if (floating) {
-      toggle();
-      marker.focus();
-    } else if (expanded) {
+    else if (expanded) {
       expanded = false;
       syncExpansion();
+      disclosure.focus();
       schedule();
+    } else if (floating) {
+      toggle();
+      marker.focus();
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -328,11 +340,14 @@ export function createCard(
     const name = getString("marginalia-reader-show-comment", { page: label });
     marker.title = name;
     marker.setAttribute("aria-label", name);
+    content.setAttribute("aria-label", name);
     quote.textContent = annotation.annotationText;
     quote.hidden = !quote.textContent;
     comment.textContent = annotation.annotationComment;
     tags.replaceChildren(
-      ...annotation.getTags().map(({ tag }) => h(doc, "span", {}, tag)),
+      ...annotation
+        .getTags()
+        .map(({ tag }) => h(doc, "span", { class: "sap-ui-badge" }, tag)),
     );
     tags.hidden = !tags.childElementCount;
     edit.hidden = !actions.editable(annotation);
@@ -344,11 +359,19 @@ export function createCard(
   }
 
   function syncExpansion() {
-    card.dataset.expanded = String(expanded || floating);
-    disclosure.setAttribute("aria-expanded", String(expanded || floating));
+    card.dataset.expanded = String(expanded);
+    disclosure.setAttribute("aria-expanded", String(expanded));
+    if (expanded) {
+      content.tabIndex = 0;
+      content.setAttribute("role", "region");
+    } else {
+      content.scrollTop = 0;
+      content.removeAttribute("tabindex");
+      content.removeAttribute("role");
+    }
     const label = getString(
-      expanded || floating
-        ? "marginalia-reader-close"
+      expanded
+        ? "marginalia-reader-collapse-card"
         : "marginalia-reader-expand-card",
     );
     disclosure.title = label;
@@ -506,6 +529,13 @@ export function createCard(
     },
     get editing() {
       return editing;
+    },
+    get expanded() {
+      return expanded;
+    },
+    collapse() {
+      expanded = false;
+      syncExpansion();
     },
     remove() {
       pending?.abort();

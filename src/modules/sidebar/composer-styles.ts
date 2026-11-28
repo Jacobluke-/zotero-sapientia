@@ -1,5 +1,5 @@
 export const COMPOSER_STYLES = `
-.sap-chat-composer {
+.sap-chat .sap-chat-composer {
   container-type: inline-size;
   display: flex;
   flex: none;
@@ -11,7 +11,7 @@ export const COMPOSER_STYLES = `
   margin-bottom: 12px;
   border: 1px solid var(--sap-composer-border, var(--sap-border));
   border-radius: 20px;
-  background: var(--sap-composer-background, var(--material-button));
+  background: var(--sap-composer-background, var(--sap-ui-surface));
 }
 .sap-composer-card {
   display: flex;
@@ -28,6 +28,7 @@ export const COMPOSER_STYLES = `
   margin-top: -4px;
   padding-bottom: 2px;
   overflow-x: auto;
+  scrollbar-width: none;
   overscroll-behavior-inline: contain;
   cursor: auto;
 }
@@ -42,7 +43,7 @@ export const COMPOSER_STYLES = `
   padding: 7px 8px 5px;
   border: 1px solid var(--sap-border);
   border-radius: 15px;
-  background: var(--fill-quinary);
+  background: var(--sap-ui-subtle);
 }
 .sap-context-quote-text {
   display: -webkit-box;
@@ -99,8 +100,11 @@ export const COMPOSER_STYLES = `
   box-shadow: none !important;
 }
 .sap-chat-composer .sap-chat-input::placeholder {
-  color: var(--fill-secondary);
+  color: var(--sap-ui-placeholder);
   opacity: 1;
+}
+.sap-chat-composer:focus-within {
+  border-color: var(--sap-ui-border-strong);
 }
 .sap-chat-composer .sap-composer-toolbar {
   display: flex;
@@ -117,24 +121,10 @@ export const COMPOSER_STYLES = `
 }
 .sap-composer-permissions { flex: none; max-width: 36%; margin-inline-end: auto; }
 .sap-chat-composer .sap-permission-trigger {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
   max-width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  margin: 0;
-  border: 0;
-  border-radius: var(--sap-control-radius);
-  background: transparent;
-  color: var(--fill-primary);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+  padding-inline: var(--sap-ui-space-3);
 }
-.sap-permission-trigger:is(:hover, [aria-expanded="true"]) { background: var(--sap-hover); }
 .sap-permission-icon { display: inline-flex; flex: none; color: var(--fill-secondary); }
 .sap-permission-trigger-label {
   min-width: 0;
@@ -148,15 +138,8 @@ export const COMPOSER_STYLES = `
 .sap-permission-panel {
   position: fixed;
   inset: auto;
-  box-sizing: border-box;
   margin: 0;
-  padding: 4px;
   overflow: auto;
-  border: 1px solid var(--sap-border);
-  border-radius: var(--sap-menu-radius);
-  background: var(--material-button);
-  color: var(--fill-primary);
-  box-shadow: var(--sap-menu-shadow);
   cursor: default;
 }
 .sap-permission-panel button.sap-permission-option {
@@ -171,17 +154,16 @@ export const COMPOSER_STYLES = `
   padding: 7px 10px;
   margin: 0;
   border: 0;
-  border-radius: var(--sap-control-radius);
   background: transparent;
-  color: var(--fill-primary);
+  color: var(--sap-ui-ink);
   font: inherit;
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.sap-permission-panel button.sap-permission-option:is(:hover, :focus-visible):enabled { background: var(--sap-hover); }
-.sap-permission-panel button.sap-permission-option[aria-checked="true"] { background: var(--sap-hover); }
+.sap-permission-panel button.sap-permission-option:is(:hover, :focus-visible):enabled { background: var(--sap-ui-hover); }
+.sap-permission-panel button.sap-permission-option[aria-checked="true"] { background: var(--sap-ui-selected); }
 .sap-permission-panel button.sap-permission-option:disabled { opacity: .48; cursor: default; }
 .sap-permission-option-icon, .sap-permission-check { display: flex; padding-top: 3px; justify-content: center; }
 .sap-permission-option-icon, .sap-permission-option-scope { color: var(--fill-secondary); }
@@ -194,35 +176,14 @@ export const COMPOSER_STYLES = `
   color: light-dark(#b63113, #ff886b);
 }
 .sap-chat-composer button.sap-composer-picker-trigger {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   max-width: 100%;
   min-width: 0;
   height: auto;
-  min-height: 34px;
-  max-height: none;
-  margin: 0;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--sap-control-radius);
-  background: transparent;
-  color: var(--fill-primary);
-  font-size: 14px;
+  padding-inline: var(--sap-ui-space-4);
   line-height: 20px;
   text-align: start;
-  cursor: pointer;
 }
 .sap-composer-picker-trigger .sap-composer-picker-icon { flex: none; width: 17px; }
-.sap-composer-picker-trigger:hover:enabled,
-.sap-composer-picker-trigger[aria-expanded="true"] {
-  background: var(--sap-hover);
-}
-.sap-composer-picker-trigger:disabled {
-  color: var(--fill-tertiary);
-  cursor: default;
-}
 .sap-composer-picker-label,
 .sap-composer-picker-option-label {
   min-width: 0;
@@ -235,14 +196,8 @@ export const COMPOSER_STYLES = `
   grid-template-columns: 44px minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
   inset: auto;
-  box-sizing: border-box;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--sap-border);
-  border-radius: var(--sap-menu-radius);
-  background: var(--material-button);
-  color: var(--fill-primary);
-  box-shadow: var(--sap-menu-shadow);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -344,7 +299,7 @@ export const COMPOSER_STYLES = `
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 34px;
+  min-height: var(--sap-ui-height-large);
   padding: 6px 8px;
   text-align: start;
   white-space: normal;

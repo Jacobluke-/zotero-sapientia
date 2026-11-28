@@ -76,8 +76,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
   const items = h(doc, "ol", {
     class: "sap-library-run-timeline sap-library-run-progress-items",
   });
-  const outputs = h(doc, "div", { class: "sap-library-run-output-items" });
-  const used = h(doc, "div", { class: "sap-library-run-used-items" });
+  const outputs = h(doc, "ul", { class: "sap-library-run-output-items" });
+  const used = h(doc, "ul", { class: "sap-library-run-used-items" });
   const progressDetails = details("library-progress-title", items);
   const outputDetails = details("library-run-outputs", outputs);
   const usedDetails = details("library-run-used", used);
@@ -86,7 +86,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
     "button",
     {
       type: "button",
-      class: "sap-library-run-link",
+      class: "sap-ui-button sap-library-run-link",
+      "data-variant": "quiet",
       click: actions.openRun,
     },
     getString("library-run-view"),
@@ -115,7 +116,7 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
   );
   const crumb = h(doc, "span", { class: "sap-library-run-crumb-title" });
   const status = h(doc, "span", {
-    class: "sap-library-run-status",
+    class: "sap-ui-badge sap-library-run-status",
     role: "status",
   });
   const stop = h(
@@ -123,7 +124,7 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
     "button",
     {
       type: "button",
-      class: "sap-library-run-stop",
+      class: "sap-ui-button sap-library-run-stop",
       click: actions.stop,
     },
     lucideIcon(doc, CircleStop, 14),
@@ -172,7 +173,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
         {
           type: "button",
           click: actions.closeRun,
-          class: "sap-library-run-link",
+          class: "sap-ui-button sap-library-run-link",
+          "data-variant": "quiet",
         },
         lucideIcon(doc, CircleStop, 13),
         getString("library-chats"),
@@ -229,13 +231,14 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
     return h(
       doc,
       "section",
-      { class: "sap-library-run-panel" },
+      { class: "sap-ui-panel sap-library-run-panel" },
       h(doc, "h2", {}, lucideIcon(doc, icon, 15), getString(label), count),
       children,
     );
   }
 
   function statusIcon(value: string) {
+    const label = statusText(value);
     const icon =
       value === "completed"
         ? Check
@@ -249,7 +252,12 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
     return h(
       doc,
       "span",
-      { class: "sap-library-run-step-icon", "aria-hidden": "true" },
+      {
+        class: "sap-library-run-step-icon",
+        role: "img",
+        "aria-label": label,
+        title: label,
+      },
       icon && lucideIcon(doc, icon, 11),
     );
   }
@@ -258,7 +266,7 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
     return h(
       doc,
       "li",
-      { "data-status": value, class: "sap-library-run-step" },
+      { "data-status": value, class: "sap-ui-list-row sap-library-run-step" },
       statusIcon(value),
       h(doc, "span", {}, text),
     );
@@ -272,7 +280,7 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
       {
         "data-tool-id": tool.toolCallId,
         "data-status": tool.status,
-        class: "sap-library-run-step",
+        class: "sap-ui-list-row sap-library-run-step",
       },
       statusIcon(tool.status),
       h(
@@ -365,6 +373,12 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
         ? "completed"
         : "stopped";
     status.dataset.status = value;
+    status.dataset.tone =
+      value === "needs-input"
+        ? "warning"
+        : value === "completed"
+          ? "success"
+          : "neutral";
     timeline.dataset.status = value;
     status.textContent = getString(statusLabels[value]);
     stop.hidden = !latest || Boolean(selected.stopReason);
@@ -405,7 +419,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
                 "button",
                 {
                   type: "button",
-                  class: "sap-library-run-link",
+                  class: "sap-ui-button sap-library-run-link",
+                  "data-variant": "quiet",
                   click: () => {
                     earlierOpen = true;
                     renderProgress(entries);
@@ -555,8 +570,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
         ...Array.from(artifacts, (name) =>
           h(
             doc,
-            "div",
-            { class: "sap-library-run-artifact" },
+            "li",
+            { class: "sap-ui-list-row sap-library-run-artifact" },
             lucideIcon(doc, FileText, 14),
             h(doc, "span", {}, name),
           ),
@@ -564,26 +579,31 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
         ...availableOutputs.map((tool) =>
           h(
             doc,
-            "details",
-            {
-              class: "sap-library-run-output",
-              "data-tool-id": tool.toolCallId,
-              open: openOutputs.has(tool.toolCallId),
-            },
+            "li",
+            { class: "sap-ui-list-row" },
             h(
               doc,
-              "summary",
-              {},
-              lucideIcon(doc, FileText, 14),
+              "details",
+              {
+                class: "sap-library-run-output",
+                "data-tool-id": tool.toolCallId,
+                open: openOutputs.has(tool.toolCallId),
+              },
               h(
                 doc,
-                "span",
+                "summary",
                 {},
-                tool.name || tool.title || getString("thinking-tool"),
+                lucideIcon(doc, FileText, 14),
+                h(
+                  doc,
+                  "span",
+                  {},
+                  tool.name || tool.title || getString("thinking-tool"),
+                ),
+                lucideIcon(doc, ChevronDown, 12),
               ),
-              lucideIcon(doc, ChevronDown, 12),
+              h(doc, "pre", {}, tool.output),
             ),
-            h(doc, "pre", {}, tool.output),
           ),
         ),
       );
@@ -609,8 +629,8 @@ export function createLibraryRun(doc: Document, actions: RunActions) {
         ...Array.from(names, (name) =>
           h(
             doc,
-            "div",
-            {},
+            "li",
+            { class: "sap-ui-list-row" },
             lucideIcon(doc, Wrench, 13),
             h(doc, "span", {}, name),
           ),

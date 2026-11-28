@@ -33,6 +33,8 @@ describe("Reader marginals", function () {
       pageIndex: 0,
       rects: [[40, 715, 138, 732]],
     };
+    const fullQuote = `margin-notes\n${"Quoted line\n".repeat(8)}End of quote`;
+    const fullComment = `Native highlight comment 0\n${"Comment line\n".repeat(90)}End of comment`;
     const native = async (
       type: "highlight" | "underline",
       offset: number,
@@ -42,7 +44,10 @@ describe("Reader marginals", function () {
       item.libraryID = pdf.libraryID;
       item.parentID = pdf.id;
       item.annotationType = type;
-      item.annotationText = "margin-notes";
+      item.annotationText =
+        type === "highlight" && offset === 0 && comment
+          ? fullQuote
+          : "margin-notes";
       if (comment !== undefined) item.annotationComment = comment;
       if (type === "highlight" && offset === 0 && comment)
         item.addTag("Background");
@@ -57,11 +62,7 @@ describe("Reader marginals", function () {
       return item;
     };
     const withoutComment = await native("highlight", 0);
-    const highlight = await native(
-      "highlight",
-      0,
-      "Native highlight comment 0",
-    );
+    const highlight = await native("highlight", 0, fullComment);
     const underline = await native(
       "underline",
       4,
@@ -105,6 +106,7 @@ describe("Reader marginals", function () {
       const app = view._iframeWindow!.PDFViewerApplication;
       const viewer = app.pdfViewer!;
       await view.initializedPromise;
+      view._iframe.style.setProperty("width", "1000px", "important");
       view.zoomPageWidth();
       await waitFor("a wide viewport annotation card", card);
       assert.notExists(
@@ -139,10 +141,40 @@ describe("Reader marginals", function () {
         card()!.querySelector<HTMLButtonElement>(
           `button[aria-label="${label}"]`,
         )!;
-      button("Expand comment").click();
-      assert.equal(card()!.dataset.expanded, "true");
-      button("Close comment").click();
+      const quote = () => card()!.querySelector("blockquote")!;
+      const content = () =>
+        card()!.querySelector<HTMLElement>(".sap-marginalia-content")!;
       assert.equal(card()!.dataset.expanded, "false");
+      assert.equal(
+        button("Expand note").getAttribute("aria-expanded"),
+        "false",
+      );
+      const previewHeight = quote().clientHeight;
+      const previewCommentHeight = comment()!.clientHeight;
+      button("Expand note").click();
+      assert.equal(card()!.dataset.expanded, "true");
+      await waitFor(
+        "the full quote and comment",
+        () =>
+          quote().clientHeight > previewHeight &&
+          comment()!.clientHeight > previewCommentHeight,
+      );
+      assert.equal(content().getAttribute("tabindex"), "0");
+      assert.isAbove(content().scrollHeight, content().clientHeight);
+      const layerBounds = content()
+        .closest(".sap-marginalia-layer")!
+        .getBoundingClientRect();
+      assert.isAtMost(
+        card()!.getBoundingClientRect().bottom,
+        layerBounds.bottom,
+      );
+      content().scrollTop = content().scrollHeight;
+      assert.isAbove(content().scrollTop, 0);
+      assert.equal(quote().textContent, fullQuote);
+      assert.equal(comment()?.textContent, fullComment);
+      button("Collapse note").click();
+      assert.equal(card()!.dataset.expanded, "false");
+      assert.equal(quote().clientHeight, previewHeight);
       assert.exists(
         doc()?.querySelector(
           `[data-annotation-key="${underline.key}"]:not([hidden])`,
@@ -174,7 +206,28 @@ describe("Reader marginals", function () {
       const editMenu = card()!.querySelector(".sap-marginalia-options")!;
       assert.isFalse(editMenu.hasAttribute("hidden"));
       assert.equal(editMenu.textContent, "EditAsk");
-      editMenu.querySelector<HTMLButtonElement>("button")!.click();
+      const [editNote, askAgent] = editMenu.querySelectorAll<HTMLButtonElement>(
+        'button[role="menuitem"]',
+      );
+      const readerWindow = doc()!.defaultView!;
+      assert.equal(doc()!.activeElement, editNote);
+      editNote.dispatchEvent(
+        new readerWindow.KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+        }),
+      );
+      assert.equal(doc()!.activeElement, askAgent);
+      askAgent.dispatchEvent(
+        new readerWindow.KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+        }),
+      );
+      assert.isTrue(editMenu.hasAttribute("hidden"));
+      assert.equal(doc()!.activeElement, button("Comment actions"));
+      button("Comment actions").click();
+      editNote.click();
       const editor = card()!.querySelector<HTMLTextAreaElement>("textarea")!;
       assert.equal(editor.value, "Changed through Zotero");
       button("AI actions").click();
@@ -208,7 +261,7 @@ describe("Reader marginals", function () {
         "Saved from the margin\n第二行",
       );
       assert.equal(highlight.annotationType, "highlight");
-      assert.equal(highlight.annotationText, "margin-notes");
+      assert.equal(highlight.annotationText, fullQuote);
       assert.equal(highlight.annotationColor, "#ffd400");
       assert.deepEqual(JSON.parse(highlight.annotationPosition), position);
       assert.include(
@@ -240,7 +293,13 @@ describe("Reader marginals", function () {
       );
       const matching = highlightMarker()!;
       matching.click();
-      await waitFor("the expanded marker card", card);
+      await waitFor("the marker's collapsed preview card", card);
+      assert.equal(matching.getAttribute("aria-expanded"), "true");
+      assert.equal(card()!.dataset.expanded, "false");
+      button("Expand note").click();
+      assert.equal(card()!.dataset.expanded, "true");
+      button("Collapse note").click();
+      assert.equal(card()!.dataset.expanded, "false");
       assert.equal(matching.getAttribute("aria-expanded"), "true");
       const geometry = () => projectPdfMark(view, position);
       const unrotated = geometry()!;

@@ -297,6 +297,17 @@ if (restartPhase !== "after")
         assert.include(run.textContent, "Completed");
         button(".sap-library-run-toggle").click();
         assert.isFalse(inspector.hasAttribute("inert"));
+        const close = button(".sap-library-close-progress");
+        close.focus();
+        close.dispatchEvent(
+          new win.KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        assert.isTrue(inspector.hasAttribute("inert"));
+        assert.equal(doc.activeElement, button(".sap-library-run-toggle"));
         button(".sap-library-run-toolbar .sap-library-run-link").click();
         assert.equal(shell.dataset.presentation, "chat");
         assert.equal(doc.activeElement, trigger);
@@ -764,12 +775,12 @@ if (restartPhase !== "after")
       )!;
       async function askToDelete(id: string) {
         await waitFor("the conversation row", () => row(id));
-        row(id)!
-          .parentElement!.querySelector<HTMLButtonElement>(
-            ".sap-library-delete-thread",
-          )!
-          .click();
+        const button = row(id)!.parentElement!.querySelector<HTMLButtonElement>(
+          ".sap-library-delete-thread",
+        )!;
+        button.click();
         assert.isTrue(dialog.open);
+        return button;
       }
       function confirm() {
         dialog
@@ -777,9 +788,10 @@ if (restartPhase !== "after")
           .click();
       }
       try {
-        await askToDelete(inactive);
+        const deleteButton = await askToDelete(inactive);
         dialog.querySelector<HTMLButtonElement>("button")!.click();
         assert.isFalse(dialog.open);
+        assert.equal(doc.activeElement, deleteButton);
         assert.exists(await loadLibrarySession(inactive));
         await askToDelete(inactive);
         confirm();

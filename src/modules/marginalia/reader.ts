@@ -2,6 +2,7 @@ import { PanelRight } from "lucide";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
 import { h, iconButton } from "../ui/dom";
+import { ensureUIStyles } from "../ui/styles";
 import {
   pdfViewBounds,
   projectPdfMark,
@@ -70,7 +71,7 @@ function attachView(
 ) {
   const win = doc.defaultView!;
   const viewWindow = view._iframeWindow!;
-  const layer = h(doc, "div", { class: "sap-marginalia-layer" });
+  const layer = h(doc, "div", { class: "sap-ui sap-marginalia-layer" });
   const connectors = doc.createElementNS(SVG, "svg");
   connectors.setAttribute("class", "sap-marginalia-connectors");
   connectors.setAttribute("aria-hidden", "true");
@@ -114,6 +115,10 @@ function attachView(
       width: `${width}px`,
       height: `${height}px`,
     });
+    layer.style.setProperty(
+      "--sap-marginalia-card-height",
+      `${Math.max(0, height - GAP * 2)}px`,
+    );
     if (width < 48 || height < 48) {
       for (const entry of cards.values()) entry.hide();
       return;
@@ -163,6 +168,7 @@ function attachView(
           position,
           actions,
           () => {
+            if (opened) cards.get(opened)?.collapse();
             opened = opened === key ? undefined : key;
             requestFocus = opened === key;
             schedule();
@@ -211,13 +217,21 @@ function attachView(
       let placed = false;
       for (const placement of placements) {
         if (open) break;
-        const y = Math.min(
+        let y = Math.min(
           Math.max(top, ends[placement.side]),
           height - GAP - 30,
         );
         if (y < ends[placement.side]) continue;
         entry.showCard(placement.left, y, placement.width, false);
-        const end = y + entry.card.offsetHeight;
+        const cardHeight = entry.card.offsetHeight;
+        if (entry.expanded && !entry.editing) {
+          y = Math.max(
+            ends[placement.side],
+            Math.min(y, height - GAP - cardHeight),
+          );
+          entry.card.style.top = `${y}px`;
+        }
+        const end = y + cardHeight;
         if (end <= height - GAP) {
           ends[placement.side] = end + GAP;
           connect(placement, y, end);
@@ -240,7 +254,7 @@ function attachView(
         Math.min(markerY, height - MARKER - GAP),
       );
       nextMarkerTop = markerY + MARKER + 3;
-      if (!open && !entry.editing) {
+      if (!open && !entry.editing && !entry.expanded) {
         entry.card.hidden = true;
         entry.marker.setAttribute("aria-expanded", "false");
         continue;
@@ -346,6 +360,7 @@ export function mountMarginaliaReader(actions: ReaderActions) {
     append: (button: HTMLButtonElement) => void,
   ) {
     const win = doc.defaultView!;
+    const releaseUIStyles = ensureUIStyles(doc);
     const views = new Map<PdfView["_iframe"], ReturnType<typeof attachView>>();
     const style = h(doc, "style", {}, MARGINALIA_STYLES);
     doc.head?.append(style);
@@ -420,6 +435,7 @@ export function mountMarginaliaReader(actions: ReaderActions) {
       views.clear();
       button.remove();
       style.remove();
+      releaseUIStyles();
       readers.delete(reader);
     }
     sync();

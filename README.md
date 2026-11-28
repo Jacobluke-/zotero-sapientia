@@ -55,6 +55,7 @@ The approval card follows the public interaction design of the [affectUI Approva
 - Set `SAPIENTIA_TEST_CODEX_ACP` to the absolute path of an authenticated Codex ACP adapter to also run the live paper test. It sends synthetic fixture data to the configured provider and checks a single-page answer, a selected passage, a range summary, and a sidebar citation jump.
 - Run `npm run test:typecheck` for the test and source types and `npm run lint:check` for formatting and lint.
 - For interactive development with `npm start`, see `.env.example` for Zotero profile and data directory settings.
+- See [UI components](docs/ui-components.md) for shared affectUI controls, migration notes, and the Zotero visual acceptance checklist.
 
 Native Gecko subprocess transport was validated on Zotero 10.0.9 for macOS with Codex ACP and the fixture agent. Zotero launches and owns the agent process directly.
 

@@ -5,6 +5,7 @@ import { formatError, UserError } from "../../utils/errors";
 import { getString } from "../../utils/locale";
 import { logError } from "../../utils/log";
 import { h, iconButton } from "../ui/dom";
+import { ensureUIStyles } from "../ui/styles";
 import { runMarginaliaPrompt } from "./agent";
 import {
   getSelectionShortcut,
@@ -147,13 +148,16 @@ function showSelectionResult<Source>(
   onClose: () => void,
 ) {
   const window = doc.defaultView!;
+  const releaseUIStyles = ensureUIStyles(doc);
   const abort = new AbortController();
   const dispose = () => {
+    if (abort.signal.aborted) return;
     abort.abort();
     panel.remove();
     style.remove();
     window.removeEventListener("resize", position);
     window.removeEventListener("unload", dispose);
+    releaseUIStyles();
     onClose();
   };
   const title = getString("marginalia-shortcut-result");
@@ -172,11 +176,13 @@ function showSelectionResult<Source>(
     getString("marginalia-shortcut-cancel"),
     X,
     dispose,
+    "sap-selection-result-dismiss",
   );
   const copy = h(
     doc,
     "button",
     {
+      class: "sap-ui-button",
       type: "button",
       click: () => Zotero.Utilities.Internal.copyTextToClipboard(answer),
     },
@@ -186,6 +192,8 @@ function showSelectionResult<Source>(
     doc,
     "button",
     {
+      class: "sap-ui-button",
+      "data-variant": "primary",
       type: "button",
       click: () => edit(source, answer, panel),
     },
@@ -201,7 +209,7 @@ function showSelectionResult<Source>(
   const panel = h(
     doc,
     "section",
-    { class: "sap-selection-result", "aria-label": title },
+    { class: "sap-ui sap-ui-panel sap-selection-result", "aria-label": title },
     h(doc, "header", {}, h(doc, "strong", {}, title), dismiss),
     content,
     actions,
@@ -236,6 +244,7 @@ function showSelectionResult<Source>(
       } catch (error) {
         if (abort.signal.aborted) return;
         logError("PDF selection shortcut failed", error);
+        content.classList.add("sap-ui-error");
         content.textContent =
           error instanceof UserError
             ? formatError(error)

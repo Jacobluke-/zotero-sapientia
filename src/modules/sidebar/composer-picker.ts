@@ -3,6 +3,7 @@ import type { AgentProfile } from "../../agents/profile";
 import { getString } from "../../utils/locale";
 import { agentProvider, providerIcon, type Provider } from "../ui/agent-icon";
 import { h, lucideIcon } from "../ui/dom";
+import { dismissOnEscape } from "../ui/overlay";
 
 type Options = { currentId: string; options: { id: string; name: string }[] };
 type PickerChoice = { kind: "agent" | "model" | "reasoning"; id: string };
@@ -32,7 +33,8 @@ export function createComposerPicker(
     doc,
     "button",
     {
-      class: "sap-composer-picker-trigger",
+      class: "sap-composer-picker-trigger sap-ui-button",
+      "data-variant": "quiet",
       type: "button",
       "aria-label": title,
       "aria-haspopup": "dialog",
@@ -49,6 +51,7 @@ export function createComposerPicker(
   });
   const modelLabel = getString("composer-search-models");
   const search = h(doc, "input", {
+    class: "sap-ui-field",
     type: "text",
     role: "combobox",
     "aria-label": modelLabel,
@@ -92,7 +95,7 @@ export function createComposerPicker(
     doc,
     "div",
     {
-      class: "sap-composer-picker-list",
+      class: "sap-composer-picker-list sap-ui-popover",
       id,
       role: "dialog",
       "aria-label": title,
@@ -190,7 +193,7 @@ export function createComposerPicker(
         "div",
         {
           id: `${id}-model-${index}`,
-          class: "sap-composer-picker-option",
+          class: "sap-composer-picker-option sap-ui-list-row",
           role: "option",
           "aria-selected": String(selected),
           "aria-disabled": String(pending || loading),
@@ -282,7 +285,7 @@ export function createComposerPicker(
           doc,
           "button",
           {
-            class: "sap-composer-picker-level",
+            class: "sap-composer-picker-level sap-ui-list-row",
             type: "button",
             "aria-pressed": String(levelId === levels.currentId),
             "aria-disabled": String(pending || loading),
@@ -353,12 +356,7 @@ export function createComposerPicker(
     event.preventDefault();
     open();
   });
-  panel.addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    close(true);
-  });
+  dismissOnEscape(panel, () => close(true));
   element.addEventListener("focusout", (event: Event) => {
     const next = (event as FocusEvent).relatedTarget as Node | null;
     if (next && !element.contains(next)) close();

@@ -16,7 +16,7 @@ export function createSelectionShortcutRows(doc: Document): HTMLElement[] {
   const binding = h(doc, "button", {
     id: "sapientia-selection-shortcut",
     type: "button",
-    class: "sap-prefs-button",
+    class: "sap-ui-button",
     click: () => {
       capturing = true;
       render();
@@ -50,11 +50,10 @@ export function createSelectionShortcutRows(doc: Document): HTMLElement[] {
       render();
       binding.focus();
     },
-    "sap-prefs-button-icon",
   );
   const prompt = h(doc, "textarea", {
     id: "sapientia-selection-prompt",
-    class: "sap-prefs-input",
+    class: "sap-ui-field",
     rows: 2,
     input: () => setSelectionPrompt(prompt.value),
     blur: () => {
@@ -70,6 +69,7 @@ export function createSelectionShortcutRows(doc: Document): HTMLElement[] {
       : value || getString("marginalia-shortcut-unassigned");
     binding.textContent = status;
     binding.setAttribute("aria-label", `${shortcutLabel}: ${status}`);
+    binding.dataset.variant = capturing ? "primary" : "default";
     clear.disabled = !value;
   }
 
@@ -78,14 +78,14 @@ export function createSelectionShortcutRows(doc: Document): HTMLElement[] {
     h(
       doc,
       "div",
-      { class: "sap-prefs-option" },
+      { class: "sap-ui-list-row sap-prefs-option" },
       h(doc, "label", { for: binding.id }, shortcutLabel),
       h(doc, "div", { class: "sap-prefs-option-actions" }, binding, clear),
     ),
     h(
       doc,
       "div",
-      { class: "sap-prefs-option sap-prefs-option-multiline" },
+      { class: "sap-ui-list-row sap-prefs-option sap-prefs-option-multiline" },
       h(doc, "label", { for: prompt.id }, promptLabel),
       prompt,
     ),

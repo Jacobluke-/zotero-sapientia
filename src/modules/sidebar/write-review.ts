@@ -49,7 +49,7 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
   const title = h(doc, "h3", {}, getString("write-review"));
   const subtitle = h(doc, "p", { class: "sap-write-subtitle" });
   const symbol = h(doc, "span", { class: "sap-write-symbol" });
-  const badge = h(doc, "span", { class: "sap-write-badge" });
+  const badge = h(doc, "span", { class: "sap-write-badge sap-ui-badge" });
   const list = h(doc, "ol", { class: "sap-write-list" });
   const announcement = h(doc, "div", {
     role: "status",
@@ -64,6 +64,7 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
     () => review && writes.cancel(review.id),
   );
   confirm.classList.add("sap-write-approve");
+  confirm.dataset.variant = "primary";
   confirm.setAttribute(
     "aria-keyshortcuts",
     Zotero.isMac ? "Meta+Enter" : "Control+Enter",
@@ -98,7 +99,7 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
     doc,
     "section",
     {
-      class: "sap-write-review",
+      class: "sap-write-review sap-ui-panel",
       "aria-label": getString("write-review"),
       hidden: true,
     },
@@ -135,7 +136,11 @@ export function createWriteReview(doc: Document, writes: WriteApprovals) {
     return h(
       doc,
       "button",
-      { class: "sap-chat-button sap-write-action", type: "button", click: run },
+      {
+        class: "sap-chat-button sap-write-action sap-ui-button",
+        type: "button",
+        click: run,
+      },
       getString(label),
     );
   }

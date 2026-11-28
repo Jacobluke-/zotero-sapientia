@@ -438,6 +438,10 @@ describe("the settings pane", function () {
       "Enter a name.",
     );
     assert.equal(field("name").getAttribute("aria-invalid"), "true");
+    assert.equal(
+      doc().getElementById(field("name").getAttribute("aria-errormessage")!),
+      doc().querySelector("#sapientia-prefs .sap-prefs-error"),
+    );
 
     typeInto(field("name"), "Agent");
     typeInto(field("args"), 'serve "left open');
@@ -447,6 +451,28 @@ describe("the settings pane", function () {
       "Close every quote",
     );
 
+    assert.deepEqual(loadProfiles(), []);
+  });
+
+  it("returns focus to the Settings trigger when Escape cancels an edit", () => {
+    action("add").click();
+    typeInto(field("name"), "Unsaved Agent");
+    action("add-variable").click();
+    const variable = doc().querySelector<HTMLInputElement>(
+      "#sapientia-prefs .sap-prefs-env-row input",
+    )!;
+    assert.equal(doc().activeElement, variable);
+
+    const remove = action("drop-variable");
+    assert.equal(
+      remove.getAttribute("aria-label"),
+      getString("prefs-env-remove"),
+    );
+    remove.click();
+    assert.equal(doc().activeElement, action("add-variable"));
+
+    press(window, field("name"), "Escape");
+    assert.equal(doc().activeElement, action("add"));
     assert.deepEqual(loadProfiles(), []);
   });
 

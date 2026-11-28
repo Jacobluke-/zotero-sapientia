@@ -17,7 +17,8 @@ import {
 } from "lucide";
 import { getString } from "../../utils/locale";
 import { h, lucideIcon } from "../ui/dom";
-import { thinkingOrb } from "./thinking-orb";
+import { dismissOnEscape } from "../ui/overlay";
+import { writingIcon } from "./thinking-orb";
 
 const PDF_LINK =
   /^zotero:\/\/open-pdf\/(?:library|groups\/\d+)\/items\/[a-z0-9]+(?:\?page=[1-9]\d*)?$/i;
@@ -104,7 +105,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     "aria-label": getString("answer-sources"),
   });
   const preview = h(doc, "section", {
-    class: "sap-answer-source-preview",
+    class: "sap-answer-source-preview sap-ui-panel",
     hidden: true,
     id: `sap-source-${options.id}`,
   });
@@ -112,7 +113,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     doc,
     "div",
     { class: "sap-answer-writing", hidden: true },
-    thinkingOrb(doc),
+    writingIcon(doc),
     getString("answer-writing"),
   );
   const body = h(doc, "div", { class: "sap-answer-text" });
@@ -200,7 +201,8 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
       doc,
       "button",
       {
-        class: "sap-answer-action",
+        class: "sap-answer-action sap-ui-button",
+        "data-variant": "quiet",
         type: "button",
         title: label,
         "aria-label": label,
@@ -393,7 +395,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
       doc,
       "a",
       {
-        class: "sap-answer-action sap-source-open",
+        class: "sap-answer-action sap-source-open sap-ui-button",
         href: source.url,
         click: (event: Event) => {
           event.preventDefault();
@@ -437,9 +439,8 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     );
   }
 
-  preview.addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key === "Escape")
-      preview.querySelector<HTMLButtonElement>("button")?.click();
+  dismissOnEscape(preview, () => {
+    preview.querySelector<HTMLButtonElement>("button")?.click();
   });
 
   return {
