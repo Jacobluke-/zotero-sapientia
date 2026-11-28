@@ -58,16 +58,21 @@ const prepared = new WeakMap<
   }
 >();
 
+async function taggedNotes(libraryID: number, tag: string) {
+  const search = new Zotero.Search({ libraryID });
+  search.addCondition("itemType", "is", "note");
+  search.addCondition("tag", "is", tag);
+  return new Set(await search.search());
+}
+
 async function readPages(): Promise<StoredPage[]> {
   const libraryID = Zotero.Libraries.userLibraryID;
-  const ids = new Set<number>();
-  for (const tag of [PAPER_TAG, CONCEPT_TAG]) {
-    const search = new Zotero.Search({ libraryID });
-    search.addCondition("itemType", "is", "note");
-    search.addCondition("tag", "is", tag);
-    for (const id of await search.search()) ids.add(id);
-  }
-  const notes = await Zotero.Items.getAsync([...ids]);
+  const papers = await taggedNotes(libraryID, PAPER_TAG);
+  const concepts = await taggedNotes(libraryID, CONCEPT_TAG);
+  const notes = await Zotero.Items.getAsync([
+    ...new Set([...papers, ...concepts]),
+  ]);
+  await Zotero.Items.loadDataTypes(notes, ["note"]);
   return notes
     .flatMap((item) => {
       if (item.deleted || item.libraryID !== libraryID || !item.isNote())
@@ -78,7 +83,7 @@ async function readPages(): Promise<StoredPage[]> {
       const paper = parsed.record.kind === "paper";
       if (
         paper !== !!item.parentID ||
-        !item.hasTag(paper ? PAPER_TAG : CONCEPT_TAG)
+        !(paper ? papers : concepts).has(item.id)
       )
         return [];
       return [{ item, html, ...parsed }];
@@ -136,13 +141,15 @@ export async function listWikiPages(): Promise<WikiPage[]> {
 }
 
 async function paperNote(paper: Zotero.Item) {
-  const children = await Zotero.Items.getAsync(paper.getNotes());
-  const matches = children.filter(
-    (note) => !note.deleted && note.hasTag(PAPER_TAG),
-  );
+  const children = paper.getNotes();
+  if (!children.length) return;
+  const tagged = await taggedNotes(paper.libraryID, PAPER_TAG);
+  const matches = children.filter((id) => tagged.has(id));
   if (matches.length > 1)
     throw new Error("This paper has multiple Wiki notes.");
-  return matches[0];
+  return matches.length
+    ? (await Zotero.Items.getAsync(matches[0])) || undefined
+    : undefined;
 }
 
 export async function hasWikiPaper(item: Zotero.Item): Promise<boolean> {
