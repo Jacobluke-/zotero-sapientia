@@ -2,11 +2,36 @@ import { formatError, UserError } from "../../utils/errors";
 import { getString } from "../../utils/locale";
 import { logError } from "../../utils/log";
 import { h } from "../ui/dom";
+import { dismissOnEscape } from "../ui/overlay";
+import { ensureUIStyles } from "../ui/styles";
 import {
   readAnnotationTarget,
   saveAnnotationComment,
   type AnnotationSource,
 } from "./annotation";
+
+const DRAFT_STYLES = `
+.sap-annotation-draft:popover-open {
+  display: grid;
+  gap: var(--sap-ui-space-3);
+  padding: var(--sap-ui-space-4);
+  overflow: auto;
+}
+.sap-annotation-draft small, .sap-annotation-draft blockquote {
+  overflow-wrap: anywhere;
+}
+.sap-annotation-draft blockquote {
+  margin: 0;
+  max-height: 4.5em;
+  overflow: auto;
+  padding-inline-start: var(--sap-ui-space-3);
+  border-inline-start: 2px solid var(--sap-ui-border);
+}
+.sap-annotation-draft textarea {
+  min-width: 0;
+  resize: vertical;
+}
+`;
 
 export async function openAnnotationDraft(
   source: AnnotationSource,
@@ -19,44 +44,44 @@ export async function openAnnotationDraft(
   if (!doc || !window || !anchor.isConnected) return;
   const previous = doc.querySelector<HTMLFormElement>(".sap-annotation-draft");
   if (previous?.getAttribute("aria-busy") === "true") return;
-  previous?.remove();
+  previous?.hidePopover();
+  const releaseUIStyles = ensureUIStyles(doc);
   const label = getString("marginalia-comment");
   const title = options.label ?? label;
-  const input = h(doc, "textarea", { rows: 5, "aria-label": label });
-  Object.assign(input.style, {
-    minWidth: "0",
-    resize: "vertical",
-    font: "inherit",
-    color: "inherit",
+  const input = h(doc, "textarea", {
+    rows: 5,
+    class: "sap-ui-field",
+    "aria-label": label,
   });
   input.value = text;
   const quote = h(doc, "blockquote", {}, source.text);
-  Object.assign(quote.style, {
-    margin: "0",
-    maxHeight: "4.5em",
-    overflow: "auto",
-    paddingInlineStart: "8px",
-    borderInlineStart: "2px solid var(--color-border, GrayText)",
-    overflowWrap: "anywhere",
+  const feedback = h(doc, "div", {
+    class: "sap-ui-error",
+    role: "alert",
+    hidden: true,
   });
-  const feedback = h(doc, "div", { role: "alert", hidden: true });
   const save = h(
     doc,
     "button",
-    { type: "submit", disabled: true },
+    {
+      class: "sap-ui-button",
+      "data-variant": "primary",
+      type: "submit",
+      disabled: true,
+    },
     getString("prefs-agent-save"),
   );
   const cancel = h(
     doc,
     "button",
-    { type: "button", click: () => draft.hidePopover() },
+    { class: "sap-ui-button", type: "button", click: () => close(true) },
     getString("prefs-agent-cancel"),
   );
   const draft = h(
     doc,
     "form",
     {
-      class: "sap-annotation-draft",
+      class: "sap-ui sap-ui-popover sap-annotation-draft",
       popover: "auto",
       role: "dialog",
       "aria-label": title,
@@ -65,7 +90,7 @@ export async function openAnnotationDraft(
     h(
       doc,
       "small",
-      { style: "overflow-wrap: anywhere" },
+      {},
       getString("context-selection-source", {
         title: source.itemTitle,
         page: source.pageLabel,
@@ -74,13 +99,7 @@ export async function openAnnotationDraft(
     quote,
     input,
     feedback,
-    h(
-      doc,
-      "div",
-      { style: "display: flex; justify-content: flex-end; gap: 6px" },
-      cancel,
-      save,
-    ),
+    h(doc, "div", { class: "sap-ui-dialog-actions" }, cancel, save),
   );
   const { left, top, bottom } = anchor.getBoundingClientRect();
   const width = Math.max(1, Math.min(360, window.innerWidth - 16));
@@ -95,25 +114,19 @@ export async function openAnnotationDraft(
     top: `${draftTop}px`,
     width: `${width}px`,
     maxHeight: `${Math.max(1, window.innerHeight - draftTop - 8)}px`,
-    overflow: "auto",
-    padding: "10px",
-    gap: "6px",
-    borderRadius: "8px",
-    background: "var(--material-background, Canvas)",
-    color: "var(--fill-primary, CanvasText)",
-    border: "1px solid var(--color-border, GrayText)",
-    boxShadow: "0 8px 24px rgb(0 0 0 / .16)",
-    font: "13px system-ui",
   });
-  const style = h(
-    doc,
-    "style",
-    {},
-    ".sap-annotation-draft:popover-open { display: grid; }",
-  );
-  draft.append(style);
+  draft.append(h(doc, "style", {}, DRAFT_STYLES));
+  let closed = false;
+  function close(restoreFocus = false) {
+    if (closed) return;
+    closed = true;
+    draft.remove();
+    releaseUIStyles();
+    if (restoreFocus && anchor.isConnected) anchor.focus();
+  }
+  dismissOnEscape(draft, () => close(true));
   draft.addEventListener("toggle", () => {
-    if (!draft.matches(":popover-open")) draft.remove();
+    if (!draft.matches(":popover-open")) close();
   });
   let before = "";
   function report(error: unknown) {
@@ -134,7 +147,7 @@ export async function openAnnotationDraft(
     draft.setAttribute("aria-busy", "true");
     void saveAnnotationComment(source, input.value, before).then(
       (item) => {
-        draft.remove();
+        close(true);
         options.onSaved?.(item);
       },
       (error) => {
@@ -151,7 +164,7 @@ export async function openAnnotationDraft(
   draft.showPopover();
   try {
     const target = await readAnnotationTarget(source);
-    if (!draft.isConnected) return;
+    if (!draft.matches(":popover-open")) return;
     before = target.comment;
     input.value = [before, text].filter(Boolean).join("\n\n");
     if (!target.editable) throw new UserError("marginalia-target-read-only");

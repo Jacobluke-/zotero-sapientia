@@ -24,11 +24,11 @@ export function createLibraryModelSettings(
   let source: AgentProfile | undefined;
   let pending: AbortController | undefined;
   const agent = h(doc, "select", {
-    class: "sap-prefs-input",
+    class: "sap-ui-field",
     id: "sapientia-library-default-agent",
   });
   const model = h(doc, "select", {
-    class: "sap-prefs-input",
+    class: "sap-ui-field",
     id: "sapientia-library-default-model",
   });
   const refresh = iconButton(
@@ -36,7 +36,6 @@ export function createLibraryModelSettings(
     getString("prefs-library-model-refresh"),
     RotateCw,
     () => void loadModels(profiles.find(({ id }) => id === selectedId)),
-    "sap-prefs-button-icon",
   );
   const icon = h(doc, "span", { class: "sap-prefs-agent-icon" });
   const summary = h(doc, "span", { class: "sap-prefs-row-command" });
@@ -58,14 +57,13 @@ export function createLibraryModelSettings(
       void loadModels(profiles.find(({ id }) => id === selectedId));
       agent.focus();
     },
-    "sap-prefs-button-icon",
   );
   const save = h(
     doc,
     "button",
     {
       type: "button",
-      class: "sap-prefs-button",
+      class: "sap-ui-button",
       "data-variant": "primary",
       "data-library-action": "save",
       click: () => {
@@ -222,8 +220,14 @@ export function createLibraryModelSettings(
     "div",
     {
       id: "sapientia-library-model-editor",
-      class: "sap-prefs-editor",
+      class: "sap-ui-panel sap-prefs-editor",
       hidden: true,
+      keydown(event) {
+        if ((event as KeyboardEvent).key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      },
     },
     field("prefs-library-agent-label", agent),
     field("prefs-library-model-label", model, refresh),
@@ -235,7 +239,7 @@ export function createLibraryModelSettings(
       h(
         doc,
         "button",
-        { type: "button", class: "sap-prefs-button", click: () => close() },
+        { type: "button", class: "sap-ui-button", click: () => close() },
         getString("prefs-agent-cancel"),
       ),
     ),
@@ -250,7 +254,7 @@ export function createLibraryModelSettings(
     h(
       doc,
       "div",
-      { class: "sap-prefs-row" },
+      { class: "sap-ui-list-row sap-prefs-row" },
       icon,
       h(
         doc,

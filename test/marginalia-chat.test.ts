@@ -23,16 +23,15 @@ async function open(attachment: Zotero.Item) {
   return active()!;
 }
 
-function askFrom(
+function askFromSelection(
   reader: _ZoteroTypes.ReaderInstance,
-  type: "renderTextSelectionPopup" | "renderSidebarAnnotationHeader",
   annotation: object,
 ) {
   const buttons: HTMLButtonElement[] = [];
   (
     Zotero.Reader as unknown as { _dispatchEvent(event: object): void }
   )._dispatchEvent({
-    type,
+    type: "renderTextSelectionPopup",
     reader,
     doc: mainWindow().document,
     params: { annotation },
@@ -99,17 +98,41 @@ describe("saving Reader conversations to Zotero annotations", function () {
     mark.annotationPosition = JSON.stringify(position);
     await mark.saveTx();
     try {
-      askFrom(await open(paper), "renderSidebarAnnotationHeader", {
-        id: mark.key,
-      });
+      const reader = await open(paper);
+      await until(() =>
+        reader._iframeWindow?.document.querySelector("#sidebarToggle"),
+      );
+      const doc = reader._iframeWindow!.document;
+      if (!doc.body?.classList.contains("sidebar-open"))
+        doc.querySelector<HTMLButtonElement>("#sidebarToggle")!.click();
+      await until(() => doc.querySelector("#viewAnnotations"));
+      doc.querySelector<HTMLButtonElement>("#viewAnnotations")!.click();
+      const button = () =>
+        doc.querySelector<HTMLButtonElement>(
+          `[data-sidebar-annotation-id="${mark.key}"] .sap-marginalia-preview-ask`,
+        );
+      await until(button);
+      const ask = () => button()!.click();
+      ask();
       assert.include(
         pane().querySelector(".sap-context-quote")?.textContent,
         passage,
       );
-      assert.include(
+      assert.notInclude(
         pane().querySelector(".sap-context-quote")?.textContent,
         "Earlier comment",
       );
+      const input =
+        pane().querySelector<HTMLTextAreaElement>(".sap-chat-input")!;
+      assert.match(input.value, /^Earlier comment\n第二行\n\n/);
+      input.value = "What does this mean?";
+      ask();
+      ask();
+      assert.equal(
+        input.value,
+        "Earlier comment\n第二行\n\nWhat does this mean?",
+      );
+      assert.equal(input.selectionStart, input.value.length);
       await submit("echo:**First answer**", "First answer");
       const sent = (await fixture.received()).find(
         ({ method }) => method === "session/prompt",
@@ -125,7 +148,6 @@ describe("saving Reader conversations to Zotero annotations", function () {
           title: "Existing underline",
           page: 1,
           pageLabel: "1",
-          comment: "Earlier comment\n第二行",
         },
       );
       click('[aria-label="Add answer to annotation"]');
@@ -183,7 +205,7 @@ describe("saving Reader conversations to Zotero annotations", function () {
     );
     const other = await makePaper(fixture.dir, "Other PDF", "annotation-other");
     try {
-      askFrom(await open(first), "renderTextSelectionPopup", {
+      askFromSelection(await open(first), {
         text: passage,
         pageLabel: "1",
         position,

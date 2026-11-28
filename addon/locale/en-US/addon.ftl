@@ -79,6 +79,7 @@ prefs-agent-env = Environment variables
 prefs-env-name = Variable
 prefs-env-value = Value
 prefs-env-add = Add variable
+prefs-env-remove = Remove variable
 prefs-agent-save = Save
 prefs-agent-cancel = Cancel
 prefs-agent-delete = Remove { $name }
@@ -140,10 +141,6 @@ write-result-errors = With errors
 write-result-stopped = Stopped
 write-cancel = Cancel
 write-dismiss = Dismiss
-write-history = Write history
-write-history-empty = No recorded changes
-write-undo = Undo
-write-undone = Undone
 write-phase-running = Processed { $done } of { $total }
 write-phase-stopping = Stopping after the current change
 write-phase-completed = Processed { $done } of { $total }
@@ -157,6 +154,7 @@ write-outcome-waiting = Waiting
 permission-title = Agent write access
 library-agent = Library Agent
 marginalia-settings = Marginalia
+marginalia-settings-enable = Show in PDF Reader
 marginalia-comment = Annotation comment
 marginalia-target-unavailable = The original PDF or annotation is unavailable.
 marginalia-target-read-only = Zotero marks this PDF or annotation as read-only.
@@ -168,8 +166,39 @@ marginalia-user = User
 marginalia-agent = Agent
 library-new-chat = New chat
 library-chats = Chats
+library-delete-chat = Delete chat
+library-delete-chat-title = Delete “{ $title }”?
+library-delete-chat-error = The chat could not be deleted.
+library-chat-toggle-progress = Toggle progress
 library-show-history = Show chat history
 library-hide-history = Hide chat history
+library-progress-title = Progress
+library-close-progress = Close progress panel
+library-run-view = View run
+library-run-stop = Stop run
+library-run-running = Running
+library-run-needs-input = Needs your input
+library-run-stopping = Stopping
+library-run-completed = Completed
+library-run-stopped = Stopped
+library-run-failed = Failed
+library-run-pending = Pending
+library-run-plan = Plan
+library-run-activity = Activity
+library-run-steps = Steps
+library-run-tool-calls = Tool calls
+library-run-time = Time
+library-run-session-cost = Session cost
+library-run-outputs = Outputs
+library-run-used = Used in this session
+library-run-tool-input = Tool input
+library-run-tool-output = Tool output
+library-run-seconds = { $seconds }s
+library-run-earlier-steps =
+    { $count ->
+        [one] { $count } earlier step
+       *[other] { $count } earlier steps
+    }
 library-home-title = What are you researching?
 library-find-papers = Find papers
 library-find-papers-prompt = Find papers in my library about:
@@ -216,8 +245,26 @@ marginalia-shortcut-failed = The selection request failed.
 
 marginalia-reader-toolbar = Marginalia
 marginalia-reader-edit = Edit annotation comment
-marginalia-reader-close = Close comment
+marginalia-reader-edit-action = Edit
+marginalia-reader-collapse-card = Collapse note
 marginalia-reader-page = Page { $page }
 marginalia-reader-show-comment = Show comment on page { $page }
+marginalia-reader-highlight = Highlight
+marginalia-reader-underline = Underline
+marginalia-reader-expand-card = Expand note
+marginalia-reader-actions = Comment actions
+marginalia-reader-ai = AI actions
+marginalia-reader-ask = Ask AI
+marginalia-reader-ask-action = Ask
+marginalia-reader-concise = Make concise
+marginalia-reader-polish = Polish
+marginalia-reader-expand = Expand
+marginalia-reader-character-count =
+    { $count ->
+        [one] { $count } character
+       *[other] { $count } characters
+    }
+marginalia-reader-model-unavailable = The selected model “{ $model }” is unavailable.
+marginalia-reader-rewrite-error = The comment could not be rewritten.
 marginalia-reader-comment-changed = The comment changed while you were editing it.
 marginalia-reader-save-error = The annotation comment could not be saved.

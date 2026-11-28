@@ -21,12 +21,10 @@ import {
 import { getString, type MessageId } from "../../utils/locale";
 import { agentIcon } from "../ui/agent-icon";
 import { h, iconButton, lucideIcon } from "../ui/dom";
-import { SURFACE_STYLES } from "../ui/styles";
-import { createSelectionShortcutSettings } from "../marginalia/shortcut-settings";
+import { ensureUIStyles } from "../ui/styles";
+import { createSelectionShortcutRows } from "../marginalia/shortcut-settings";
 import { createLibraryModelSettings } from "./library-model";
 import { SETTINGS_STYLES } from "./styles";
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** The editor's text fields. */
 type TextField = "name" | "command" | "args" | "cwd";
@@ -57,8 +55,8 @@ export function renderSettingsPane(
   doc: Document,
   container: Element,
 ): () => void {
-  const style = doc.createElementNS(HTML_NS, "style");
-  style.textContent = SURFACE_STYLES + SETTINGS_STYLES;
+  const style = h(doc, "style", {}, SETTINGS_STYLES);
+  const releaseUIStyles = ensureUIStyles(doc);
 
   let profiles = loadProfiles();
   let detected: AgentProfile[] = [];
@@ -68,7 +66,7 @@ export function renderSettingsPane(
   const id = (part: string) => `${config.addonRef}-${part}`;
 
   const list = h(doc, "div", {
-    class: "sap-prefs-list",
+    class: "sap-ui-panel sap-prefs-list",
     role: "list",
     "aria-label": getString("prefs-agents"),
   });
@@ -77,7 +75,11 @@ export function renderSettingsPane(
   const args = field("args");
   const cwd = field("cwd");
   const variableRows = h(doc, "div", { class: "sap-prefs-env" });
-  const error = h(doc, "div", { class: "sap-prefs-error", role: "alert" });
+  const error = h(doc, "div", {
+    id: id("agent-error"),
+    class: "sap-ui-error sap-prefs-error",
+    role: "alert",
+  });
   const discardSlot = h(doc, "div", {
     class: "sap-prefs-discard",
     hidden: true,
@@ -85,7 +87,15 @@ export function renderSettingsPane(
   const editor = h(
     doc,
     "div",
-    { class: "sap-prefs-editor" },
+    {
+      class: "sap-ui-panel sap-prefs-editor",
+      keydown(event) {
+        if ((event as KeyboardEvent).key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancelEditing();
+      },
+    },
     name.row,
     command.row,
     args.row,
@@ -106,7 +116,7 @@ export function renderSettingsPane(
         { class: "sap-prefs-env-field" },
         variableRows,
         button("prefs-env-add", "quiet", "add-variable", () =>
-          addVariable("", ""),
+          addVariable().focus(),
         ),
       ),
     ),
@@ -116,16 +126,12 @@ export function renderSettingsPane(
       "div",
       { class: "sap-prefs-actions" },
       button("prefs-agent-save", "primary", "save", save),
-      button("prefs-agent-cancel", "", "cancel", () => {
-        const previous = draft?.id;
-        closeEditor();
-        focusEdit(previous);
-      }),
+      button("prefs-agent-cancel", "default", "cancel", cancelEditing),
       discardSlot,
     ),
   );
   editor.id = id("agent-editor");
-  const addButton = button("prefs-agent-add", "", "add", () =>
+  const addButton = button("prefs-agent-add", "default", "add", () =>
     startEditing(""),
   );
   addButton.prepend(lucideIcon(doc, Plus, 15));
@@ -135,6 +141,8 @@ export function renderSettingsPane(
   const marginaliaPref = `${config.prefsPrefix}.marginalia`;
   const marginaliaEnabled = h(doc, "input", {
     id: id("marginalia-enabled"),
+    class: "sap-ui-switch",
+    role: "switch",
     type: "checkbox",
     checked: Zotero.Prefs.get(marginaliaPref, true) === true,
     change(event) {
@@ -148,34 +156,58 @@ export function renderSettingsPane(
   const root = h(
     doc,
     "div",
-    { class: "sap-prefs" },
+    { class: "sap-ui sap-prefs" },
     h(
       doc,
-      "div",
-      { class: "sap-prefs-section" },
-      h(doc, "div", { class: "sap-prefs-heading" }, getString("prefs-agents")),
+      "section",
+      { class: "sap-prefs-section", "aria-labelledby": id("agents-heading") },
+      h(
+        doc,
+        "h2",
+        { class: "sap-prefs-heading", id: id("agents-heading") },
+        getString("prefs-agents"),
+      ),
       list,
       addButton,
       addEditor,
     ),
     h(
       doc,
-      "div",
-      { class: "sap-prefs-section" },
+      "section",
+      {
+        class: "sap-prefs-section",
+        "aria-labelledby": id("marginalia-heading"),
+      },
       h(
         doc,
-        "label",
-        { class: "sap-prefs-row", for: marginaliaEnabled.id },
-        marginaliaEnabled,
+        "h2",
+        { class: "sap-prefs-heading", id: id("marginalia-heading") },
         marginaliaLabel,
       ),
-      createSelectionShortcutSettings(doc),
+      h(
+        doc,
+        "div",
+        { class: "sap-ui-panel sap-prefs-list" },
+        h(
+          doc,
+          "div",
+          { class: "sap-ui-list-row sap-prefs-option" },
+          h(
+            doc,
+            "label",
+            { for: marginaliaEnabled.id },
+            getString("marginalia-settings-enable"),
+          ),
+          marginaliaEnabled,
+        ),
+        ...createSelectionShortcutRows(doc),
+      ),
     ),
   );
 
   function field(text: TextField): Field {
     const input = h(doc, "input", {
-      class: "sap-prefs-input",
+      class: "sap-ui-field",
       type: text === "args" ? "password" : "text",
       id: id(text),
       autocomplete: "off",
@@ -199,7 +231,7 @@ export function renderSettingsPane(
 
   function button(
     label: MessageId,
-    variant: "" | "primary" | "quiet",
+    variant: "default" | "primary" | "quiet",
     action: ButtonAction,
     onClick: () => void,
   ): HTMLButtonElement {
@@ -207,7 +239,7 @@ export function renderSettingsPane(
       doc,
       "button",
       {
-        class: "sap-prefs-button",
+        class: "sap-ui-button",
         type: "button",
         "data-variant": variant,
         "data-action": action,
@@ -217,9 +249,9 @@ export function renderSettingsPane(
     );
   }
 
-  function addVariable(key = "", value = ""): void {
+  function addVariable(key = "", value = ""): HTMLInputElement {
     const nameInput = h(doc, "input", {
-      class: "sap-prefs-input",
+      class: "sap-ui-field",
       type: "text",
       placeholder: "NAME",
       "aria-label": getString("prefs-env-name"),
@@ -227,22 +259,21 @@ export function renderSettingsPane(
     });
     // A password field, so that a value is not shown on screen by default.
     const valueInput = h(doc, "input", {
-      class: "sap-prefs-input",
+      class: "sap-ui-field",
       type: "password",
       autocomplete: "off",
       placeholder: "••••••••",
       "aria-label": getString("prefs-env-value"),
     });
-    const drop = h(
-      doc,
-      "button",
-      {
-        class: "sap-prefs-button-icon",
-        type: "button",
-        "data-action": "drop-variable",
-      },
-      lucideIcon(doc, X),
-    );
+    const drop = iconButton(doc, getString("prefs-env-remove"), X, () => {
+      const fallback = row.nextElementSibling ?? row.previousElementSibling;
+      row.remove();
+      (
+        fallback?.querySelector<HTMLInputElement>("input") ??
+        editor.querySelector<HTMLButtonElement>('[data-action="add-variable"]')
+      )?.focus();
+    });
+    drop.dataset.action = "drop-variable";
     const row = h(
       doc,
       "div",
@@ -253,8 +284,8 @@ export function renderSettingsPane(
     );
     nameInput.value = key;
     valueInput.value = value;
-    drop.addEventListener("click", () => row.remove());
     variableRows.append(row);
+    return nameInput;
   }
 
   /** Opens the editor on an agent, or on a blank one when given "". */
@@ -284,6 +315,12 @@ export function renderSettingsPane(
     editor.remove();
     addButton.hidden = false;
     renderList();
+  }
+
+  function cancelEditing(): void {
+    const previous = draft?.id;
+    closeEditor();
+    focusEdit(previous);
   }
 
   function focusEdit(profileId?: string): void {
@@ -332,12 +369,15 @@ export function renderSettingsPane(
     for (const key of Object.keys(fields) as ProfileField[]) {
       if (key === field) {
         fields[key]?.setAttribute("aria-invalid", "true");
+        fields[key]?.setAttribute("aria-errormessage", error.id);
       } else {
         fields[key]?.removeAttribute("aria-invalid");
+        fields[key]?.removeAttribute("aria-errormessage");
       }
     }
     error.textContent = field ? getString(FIELD_MESSAGE[field]) : "";
     error.hidden = !field;
+    if (field) fields[field]?.focus();
   }
 
   function save(): void {
@@ -402,8 +442,7 @@ export function renderSettingsPane(
               doc,
               getString("prefs-agent-edit", { name: profile.name }),
               Pencil,
-              () => (editing ? closeEditor() : startEditing(profile.id)),
-              "sap-prefs-button-icon",
+              () => (editing ? cancelEditing() : startEditing(profile.id)),
             );
             edit.dataset.action = "edit";
             edit.setAttribute("aria-expanded", String(editing));
@@ -416,7 +455,6 @@ export function renderSettingsPane(
                 setDefaultProfileId(profile.id);
                 focusEdit(profile.id);
               },
-              "sap-prefs-button-icon",
             );
             makeDefault.dataset.action = "make-default";
             if (editing) {
@@ -433,7 +471,6 @@ export function renderSettingsPane(
                   ),
                   detected ? RotateCcw : Trash2,
                   () => remove(profile),
-                  "sap-prefs-button-icon",
                 );
                 discard.dataset.action = "remove";
                 discardSlot.append(discard);
@@ -450,7 +487,7 @@ export function renderSettingsPane(
               h(
                 doc,
                 "div",
-                { class: "sap-prefs-row" },
+                { class: "sap-ui-list-row sap-prefs-row" },
                 h(
                   doc,
                   "span",
@@ -473,7 +510,7 @@ export function renderSettingsPane(
                   ? h(
                       doc,
                       "span",
-                      { class: "sap-prefs-default-tag" },
+                      { class: "sap-ui-badge sap-prefs-default-tag" },
                       getString("prefs-agent-default"),
                     )
                   : makeDefault,
@@ -526,6 +563,7 @@ export function renderSettingsPane(
       return;
     }
     disposed = true;
+    releaseUIStyles();
     libraryModel.dispose();
     doc.defaultView?.removeEventListener("unload", dispose);
     Zotero.Prefs.unregisterObserver(profileObserver);

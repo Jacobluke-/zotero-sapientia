@@ -69,14 +69,23 @@ async function assertVisibleComment(
         readerPdfViews(reader)[0]?._iframeWindow?.PDFViewerApplication
           ?.pdfViewer?.pagesCount,
     );
-    const view = readerPdfViews(reader)[0];
-    await view.initializedPromise;
-    for (let step = 0; step < 8; step++) view.zoomOut();
+    await readerPdfViews(reader)[0].initializedPromise;
+    const doc = reader._iframeWindow!.document;
+    const sidebarButton = () =>
+      doc.querySelector<HTMLButtonElement>("#sidebarToggle");
+    await until(sidebarButton);
+    if (!doc.body?.classList.contains("sidebar-open")) sidebarButton()!.click();
+    const annotationTab = () =>
+      doc.querySelector<HTMLButtonElement>("#viewAnnotations");
+    await until(annotationTab);
+    annotationTab()!.click();
     const comment = () =>
-      reader._iframeWindow?.document?.querySelector(
-        `.sap-marginalia-card[data-annotation-key="${annotation.key}"]:not([hidden]) .sap-marginalia-comment`,
+      doc.querySelector<HTMLElement>(
+        `#annotations [data-sidebar-annotation-id="${annotation.key}"] .sap-marginalia-rendered-comment`,
       );
-    await until(() => comment()?.textContent === annotation.annotationComment);
+    await until(
+      () => comment()?.innerText.trim() === annotation.annotationComment,
+    );
   } finally {
     host.Zotero_Tabs.close(reader.tabID);
     Zotero.Prefs.set(marginaliaPref, enabled, true);

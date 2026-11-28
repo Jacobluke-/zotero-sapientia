@@ -1,8 +1,5 @@
-import { cjkFriendly } from "@mdit/plugin-cjk-friendly";
-import { katex } from "@mdit/plugin-katex";
-import { ParseError } from "katex";
-import MarkdownIt from "markdown-it";
 import {
+  Activity,
   ArrowUpRight,
   Check,
   Copy,
@@ -16,51 +13,14 @@ import {
 } from "lucide";
 import { getString } from "../../utils/locale";
 import { h, lucideIcon } from "../ui/dom";
-import { thinkingOrb } from "./thinking-orb";
-
-const PDF_LINK =
-  /^zotero:\/\/open-pdf\/(?:library|groups\/\d+)\/items\/[a-z0-9]+(?:\?page=[1-9]\d*)?$/i;
-const PDF_PAGE_LINK = /^#page=([1-9]\d*)$/;
-const WEB_LINK = /^https?:\/\/[^\s/]+/i;
-const markdown = new MarkdownIt({ html: false, breaks: true })
-  .disable("image")
-  .use(cjkFriendly)
-  .use(katex, { delimiters: "all", trust: false, throwOnError: true });
-for (const rule of ["math_inline", "math_block"] as const) {
-  const render = markdown.renderer.rules[rule]!;
-  markdown.renderer.rules[rule] = (...args) => {
-    try {
-      return render(...args);
-    } catch (error) {
-      if (!(error instanceof ParseError)) throw error;
-      const [tokens, index] = args;
-      const { content, markup } = tokens[index];
-      const close =
-        markup === "\\(" ? "\\)" : markup === "\\[" ? "\\]" : markup;
-      const raw = markdown.utils.escapeHtml(
-        `${markup}${content.trimEnd()}${close}`,
-      );
-      return rule === "math_block" ? `<pre>${raw}</pre>\n` : raw;
-    }
-  };
-}
-markdown.validateLink = (url) =>
-  WEB_LINK.test(url) || PDF_LINK.test(url) || PDF_PAGE_LINK.test(url);
-markdown.renderer.rules.link_open = (
-  tokens,
-  index,
-  options,
-  _env,
-  renderer,
-) => {
-  const token = tokens[index];
-  const href = token.attrGet("href");
-  if (href) {
-    token.attrs = token.attrs?.filter(([name]) => name !== "href") ?? null;
-    token.attrSet("data-sap-href", href);
-  }
-  return renderer.renderToken(tokens, index, options);
-};
+import {
+  markdownFragment,
+  PDF_LINK,
+  PDF_PAGE_LINK,
+  WEB_LINK,
+} from "../ui/markdown";
+import { dismissOnEscape } from "../ui/overlay";
+import { writingIcon } from "./thinking-orb";
 
 interface AnswerSource {
   index: number;
@@ -74,6 +34,7 @@ interface AnswerOptions {
   id: string;
   onStop?(): void;
   onRegenerate?(): void;
+  onViewRun?(trigger: HTMLButtonElement): void;
   onAppendToAnnotation?(plainText: string, anchor: HTMLElement): void;
 }
 
@@ -102,7 +63,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     "aria-label": getString("answer-sources"),
   });
   const preview = h(doc, "section", {
-    class: "sap-answer-source-preview",
+    class: "sap-answer-source-preview sap-ui-panel",
     hidden: true,
     id: `sap-source-${options.id}`,
   });
@@ -110,7 +71,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     doc,
     "div",
     { class: "sap-answer-writing", hidden: true },
-    thinkingOrb(doc),
+    writingIcon(doc),
     getString("answer-writing"),
   );
   const body = h(doc, "div", { class: "sap-answer-text" });
@@ -158,6 +119,12 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
   const stop = options.onStop
     ? action(getString("action-stop"), Square, options.onStop, true)
     : null;
+  const viewRun: HTMLButtonElement | null = options.onViewRun
+    ? action(getString("library-run-view"), Activity, () =>
+        options.onViewRun?.(viewRun!),
+      )
+    : null;
+  viewRun?.classList.add("sap-answer-view-run");
   const actions = h(
     doc,
     "div",
@@ -166,6 +133,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     regenerate,
     append,
     stop,
+    viewRun,
     clipboardStatus,
   );
   const element = h(
@@ -191,7 +159,8 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
       doc,
       "button",
       {
-        class: "sap-answer-action",
+        class: "sap-answer-action sap-ui-button",
+        "data-variant": "quiet",
         type: "button",
         title: label,
         "aria-label": label,
@@ -216,17 +185,19 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     question.hidden = !prompt;
     if (question.textContent !== (prompt ?? ""))
       question.textContent = prompt ?? "";
-    element.hidden = !text.trim();
+    const hasText = Boolean(text.trim());
+    element.hidden = !hasText && (!viewRun || streaming);
     element.classList.toggle("sap-answer-streaming", streaming);
     element.setAttribute("aria-busy", String(streaming));
-    writing.hidden = !streaming;
-    copy.hidden = streaming;
-    if (regenerate) regenerate.hidden = streaming || !canRegenerate;
+    writing.hidden = Boolean(viewRun) || !streaming;
+    copy.hidden = streaming || !hasText;
+    if (regenerate) regenerate.hidden = streaming || !canRegenerate || !hasText;
     if (append) append.hidden = streaming || !canAppend;
     if (stop) {
       stop.hidden = !streaming;
       stop.disabled = Boolean(stopping);
     }
+    if (viewRun) viewRun.hidden = streaming;
     actions.hidden = streaming && !stop;
     if (
       currentText === text &&
@@ -382,7 +353,7 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
       doc,
       "a",
       {
-        class: "sap-answer-action sap-source-open",
+        class: "sap-answer-action sap-source-open sap-ui-button",
         href: source.url,
         click: (event: Event) => {
           event.preventDefault();
@@ -426,9 +397,8 @@ export function createAnswer(doc: Document, options: AnswerOptions) {
     );
   }
 
-  preview.addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key === "Escape")
-      preview.querySelector<HTMLButtonElement>("button")?.click();
+  dismissOnEscape(preview, () => {
+    preview.querySelector<HTMLButtonElement>("button")?.click();
   });
 
   return {
@@ -448,9 +418,7 @@ function renderMarkdown(
   selectSource: (url: string) => void,
   pdfUrl?: string,
 ) {
-  const template = h(doc, "template");
-  template.innerHTML = markdown.render(text);
-  const content = template.content;
+  const content = markdownFragment(doc, text);
   const plainContent = content.cloneNode(true) as DocumentFragment;
   for (const formula of plainContent.querySelectorAll(".katex")) {
     const tex = formula.querySelector(

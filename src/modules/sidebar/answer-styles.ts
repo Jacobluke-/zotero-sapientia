@@ -103,10 +103,6 @@ export const ANSWER_STYLES = `
   color: var(--fill-secondary);
   font-size: .9em;
 }
-.sap-answer-writing svg {
-  color: var(--accent-blue);
-  fill: currentColor;
-}
 .sap-answer .sap-answer-text {
   position: relative;
   min-width: 0;
@@ -189,7 +185,6 @@ export const ANSWER_STYLES = `
 .sap-answer-action:disabled { opacity: .55; cursor: default; }
 .sap-answer-streaming .sap-answer-action { color: var(--fill-primary); border-color: var(--color-border); }
 .sap-answer-streaming .sap-answer-action svg { fill: currentColor; width: 12px; }
-.sap-answer :is(a, button, summary):focus-visible { outline: 2px solid var(--color-focus-border); outline-offset: 1px; }
 .sap-answer-status {
   position: absolute;
   width: 1px;

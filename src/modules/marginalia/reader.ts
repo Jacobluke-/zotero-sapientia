@@ -1,35 +1,33 @@
-import { Bot, MessageSquare, PanelRight, Pencil, X } from "lucide";
+import { PanelLeft } from "lucide";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
-import { logWarn } from "../../utils/log";
 import { h, iconButton } from "../ui/dom";
+import { ensureUIStyles } from "../ui/styles";
+import type { AnnotationSource } from "./annotation";
 import {
   pdfViewBounds,
   projectPdfMark,
   readerPdfViews,
   type PdfPosition,
-  type ProjectedMark,
 } from "./geometry";
-import { MARGINALIA_STYLES } from "./reader-styles";
+import { createSidebarPreview } from "./sidebar-preview";
 
 type Reader = _ZoteroTypes.ReaderInstance;
 type PdfView = _ZoteroTypes.Reader.PDFView;
+type Rewrite = "concise" | "polish" | "expand";
 
 interface ReaderActions {
   enabled(): boolean;
-  editable(annotation: Zotero.Item): boolean;
-  ask(reader: Reader, annotation: Zotero.Item): void;
-  saveComment(
+  ask(reader: Reader, source: AnnotationSource): void;
+  rewrite(
     annotation: Zotero.Item,
-    comment: string,
-    previousComment: string,
-  ): Promise<void>;
+    draft: string,
+    action: Rewrite,
+    signal: AbortSignal,
+  ): Promise<string>;
 }
 
-const GAP = 8;
-const MARKER = 24;
-const MIN_CARD = 172;
-const MAX_CARD = 238;
+const SVG = "http://www.w3.org/2000/svg";
 const VIEW_EVENTS = [
   "pagesinit",
   "pagesloaded",
@@ -40,410 +38,259 @@ const VIEW_EVENTS = [
   "spreadmodechanged",
 ];
 
-function positionOf(annotation: Zotero.Item): PdfPosition | undefined {
-  try {
-    const { pageIndex, rects } = JSON.parse(annotation.annotationPosition);
-    if (!Number.isInteger(pageIndex) || pageIndex < 0 || !Array.isArray(rects))
-      return;
-    return { pageIndex, rects: rects.filter(Array.isArray) };
-  } catch {
-    return;
-  }
-}
-
-function annotationsOf(reader: Reader) {
-  return reader._item.getAnnotations().flatMap((item) => {
-    if (
-      item.deleted ||
-      !["highlight", "underline"].includes(item.annotationType) ||
-      !item.annotationComment.trim()
-    )
-      return [];
-    const position = positionOf(item);
-    return position ? [{ item, position }] : [];
-  });
-}
-
-function createCard(
-  doc: Document,
-  reader: Reader,
-  original: Zotero.Item,
-  position: PdfPosition,
-  actions: ReaderActions,
-  toggle: () => void,
-  schedule: () => void,
-) {
-  let current = original;
-  let before = "";
-  let editing = false;
-  const page = h(doc, "span", { class: "sap-marginalia-page" });
-  const quote = h(doc, "blockquote");
-  const comment = h(doc, "div", { class: "sap-marginalia-comment" });
-  const error = h(doc, "span", {
-    class: "sap-marginalia-error",
-    role: "alert",
-    hidden: true,
-  });
-  const input = h(doc, "textarea", {
-    rows: 3,
-    "aria-label": getString("marginalia-reader-edit"),
-  });
-  const marker = iconButton(
-    doc,
-    "",
-    MessageSquare,
-    toggle,
-    "sap-marginalia-marker",
-  );
-  marker.hidden = true;
-  const edit = iconButton(
-    doc,
-    getString("marginalia-reader-edit"),
-    Pencil,
-    () => {
-      before = current.annotationComment;
-      input.value = before;
-      setEditing(true);
-      input.focus();
-    },
-  );
-  const ask = iconButton(doc, getString("context-add-selection"), Bot, () => {
-    actions.ask(reader, current);
-  });
-  const close = iconButton(
-    doc,
-    getString("marginalia-reader-close"),
-    X,
-    toggle,
-  );
-  const cancel = h(
-    doc,
-    "button",
-    {
-      type: "button",
-      click: () => {
-        setEditing(false);
-        edit.focus();
-      },
-    },
-    getString("prefs-agent-cancel"),
-  );
-  const save = h(
-    doc,
-    "button",
-    { type: "button", click: () => void commit() },
-    getString("prefs-agent-save"),
-  );
-  const editor = h(
-    doc,
-    "div",
-    { hidden: true },
-    input,
-    error,
-    h(doc, "div", { class: "sap-marginalia-actions" }, cancel, save),
-  );
-  const card = h(
-    doc,
-    "article",
-    {
-      class: "sap-marginalia-card",
-      "data-annotation-key": original.key,
-      hidden: true,
-    },
-    h(
-      doc,
-      "header",
-      { class: "sap-marginalia-header" },
-      page,
-      edit,
-      ask,
-      close,
-    ),
-    quote,
-    comment,
-    editor,
-  );
-  card.id = `sap-marginalia-${reader._instanceID}-${original.key}-${Services.uuid.generateUUID()}`;
-  marker.dataset.annotationKey = original.key;
-  marker.setAttribute("aria-controls", card.id);
-  card.addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key !== "Escape" || save.disabled) return;
-    if (editing) {
-      setEditing(false);
-      edit.focus();
-    } else if (!close.hidden) {
-      toggle();
-      marker.focus();
-    } else return;
-    event.preventDefault();
-    event.stopPropagation();
-  });
-
-  function render(annotation: Zotero.Item) {
-    current = annotation;
-    const label =
-      annotation.annotationPageLabel || String(position.pageIndex + 1);
-    page.textContent = getString("marginalia-reader-page", { page: label });
-    const name = getString("marginalia-reader-show-comment", { page: label });
-    marker.title = name;
-    marker.setAttribute("aria-label", name);
-    quote.textContent = annotation.annotationText;
-    quote.hidden = !quote.textContent;
-    comment.textContent = annotation.annotationComment;
-    edit.hidden = editing || !actions.editable(annotation);
-    for (const node of [card, marker]) {
-      node.style.setProperty(
-        "--sap-annotation-color",
-        annotation.annotationColor,
-      );
-    }
-  }
-
-  function setEditing(next: boolean) {
-    editing = next;
-    card.dataset.editing = String(next);
-    editor.hidden = !next;
-    comment.hidden = next;
-    error.hidden = true;
-    edit.hidden = next || !actions.editable(current);
-    schedule();
-  }
-
-  async function commit() {
-    cancel.disabled = save.disabled = true;
+function marksOf(reader: Reader) {
+  const pages = new Map<
+    number,
+    { key: string; color: string; position: PdfPosition }[]
+  >();
+  for (const item of reader._item.getAnnotations()) {
+    if (item.deleted || !item.annotationComment?.trim()) continue;
+    let position: PdfPosition;
     try {
-      if (current.annotationComment !== before) {
-        error.textContent = getString("marginalia-reader-comment-changed");
-        error.hidden = false;
-        return;
-      }
-      await actions.saveComment(current, input.value, before);
-      setEditing(false);
-      edit.focus();
-    } catch (cause) {
-      logWarn("Could not save a marginal comment", cause);
-      error.textContent = getString("marginalia-reader-save-error");
-      error.hidden = false;
-    } finally {
-      cancel.disabled = save.disabled = false;
+      const { pageIndex, rects } = JSON.parse(item.annotationPosition);
+      if (
+        !Number.isInteger(pageIndex) ||
+        pageIndex < 0 ||
+        !Array.isArray(rects)
+      )
+        continue;
+      position = { pageIndex, rects: rects.filter(Array.isArray) };
+    } catch {
+      continue;
     }
+    const entries = pages.get(position.pageIndex) ?? [];
+    entries.push({ key: item.key, color: item.annotationColor, position });
+    pages.set(position.pageIndex, entries);
   }
+  return pages;
+}
 
-  function showCard(
-    left: number,
-    top: number,
-    width: number,
-    expanded: boolean,
-  ) {
-    Object.assign(card.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${width}px`,
-    });
-    card.hidden = false;
-    card.dataset.expanded = String(expanded);
-    close.hidden = !expanded;
-    marker.setAttribute("aria-expanded", String(expanded));
-    if (!expanded) marker.hidden = true;
-  }
-  function showMarker(left: number, top: number) {
-    Object.assign(marker.style, { left: `${left}px`, top: `${top}px` });
-    marker.hidden = false;
-  }
-  render(original);
+function watchView(view: PdfView, schedule: () => void) {
+  const win = view._iframeWindow!;
+  let bus: typeof win.PDFViewerApplication.eventBus;
+  const resize = new (Zotero.getMainWindow().ResizeObserver)(schedule);
+  resize.observe(view._iframe);
+  win.document.addEventListener("scroll", schedule, true);
+  win.addEventListener("resize", schedule);
+  void view.initializedPromise?.then(schedule, () => {});
   return {
-    card,
-    marker,
-    render,
-    showCard,
-    showMarker,
-    get editing() {
-      return editing;
+    view,
+    sync() {
+      const next = win.PDFViewerApplication?.eventBus;
+      if (bus === next) return;
+      for (const event of VIEW_EVENTS) bus?.off(event, schedule);
+      bus = next;
+      for (const event of VIEW_EVENTS) bus?.on(event, schedule);
     },
-    hide() {
-      card.hidden = marker.hidden = true;
-      marker.setAttribute("aria-expanded", "false");
-    },
-    remove() {
-      card.remove();
-      marker.remove();
+    dispose() {
+      resize.disconnect();
+      win.document.removeEventListener("scroll", schedule, true);
+      win.removeEventListener("resize", schedule);
+      for (const event of VIEW_EVENTS) bus?.off(event, schedule);
     },
   };
 }
 
-function attachView(
-  doc: Document,
-  reader: Reader,
-  view: PdfView,
-  actions: ReaderActions,
-) {
+function attachSidebar(doc: Document, reader: Reader, actions: ReaderActions) {
   const win = doc.defaultView!;
-  const viewWindow = view._iframeWindow!;
-  const layer = h(doc, "div", { class: "sap-marginalia-layer" });
+  const layer = doc.createElementNS(SVG, "svg");
+  layer.setAttribute("class", "sap-marginalia-connectors");
+  layer.setAttribute("aria-hidden", "true");
+  layer.setAttribute(
+    "style",
+    "position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:10",
+  );
   doc.body?.append(layer);
-  const cards = new Map<string, ReturnType<typeof createCard>>();
-  let marks = annotationsOf(reader);
-  let opened: string | undefined;
+  const releaseUIStyles = ensureUIStyles(doc);
+  const mathStyle = h(doc, "link", {
+    rel: "stylesheet",
+    href: `chrome://${config.addonRef}/content/styles/katex.css`,
+    load: schedule,
+  });
+  doc.head?.append(mathStyle);
+  const preview = createSidebarPreview(doc, reader, actions, schedule);
+  const views = new Map<PdfView["_iframe"], ReturnType<typeof watchView>>();
+  let marks: ReturnType<typeof marksOf> | undefined;
+  let rows = new Map<string, HTMLElement>();
+  let list: Element | null = null;
   let frame: number | undefined;
-  let bus: typeof viewWindow.PDFViewerApplication.eventBus;
-  let requestFocus = false;
+  let dirtySidebar = true;
   let disposed = false;
+  let enhanced = false;
+  const resize = new (Zotero.getMainWindow().ResizeObserver)(schedule);
+  doc.addEventListener("scroll", schedule, true);
+  win.addEventListener("resize", schedule);
+  const observer = new (Zotero.getMainWindow().MutationObserver)(
+    (changes: MutationRecord[]) => {
+      if (
+        !changes.some(({ target, addedNodes, removedNodes }) => {
+          const element =
+            target?.nodeType === 1
+              ? (target as Element)
+              : target?.parentElement;
+          if (
+            !element ||
+            element.closest(
+              ".sap-marginalia-connectors, .sap-marginalia-preview, .sap-marginalia-ask-footer",
+            )
+          )
+            return false;
+          return (
+            element === doc.body ||
+            Boolean(element.closest("#sidebarContainer")) ||
+            [...addedNodes, ...removedNodes].some(
+              (node) =>
+                node?.nodeType === 1 &&
+                ((node as Element).matches("iframe, #sidebarContainer") ||
+                  (node as Element).querySelector("iframe, #sidebarContainer")),
+            )
+          );
+        })
+      )
+        return;
+      dirtySidebar = true;
+      schedule();
+    },
+  );
+  if (doc.body)
+    observer.observe(doc.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class", "hidden", "aria-selected", "contenteditable"],
+    });
 
   function schedule() {
-    if (disposed) return;
-    frame ??= win.requestAnimationFrame(render);
+    if (!disposed) frame ??= win.requestAnimationFrame(render);
   }
-  const resize = new (Zotero.getMainWindow().ResizeObserver)(schedule);
-  resize.observe(view._iframe);
-  viewWindow.document.addEventListener("scroll", schedule, true);
-  viewWindow.addEventListener("resize", schedule);
-  void view.initializedPromise?.then(schedule, () => {});
+
+  function syncViews() {
+    const mounted = (enhanced ? readerPdfViews(reader) : []).filter(
+      (view) => view._iframe?.isConnected && view._iframeWindow?.document?.body,
+    );
+    for (const [iframe, watch] of views) {
+      if (mounted.some((view) => view._iframe === iframe)) continue;
+      watch.dispose();
+      views.delete(iframe);
+    }
+    for (const view of mounted) {
+      if (!views.has(view._iframe))
+        views.set(view._iframe, watchView(view, schedule));
+    }
+  }
 
   function render() {
     frame = undefined;
-    const nextBus = viewWindow.PDFViewerApplication?.eventBus;
-    if (nextBus !== bus) {
-      for (const event of VIEW_EVENTS) bus?.off(event, schedule);
-      bus = nextBus;
-      for (const event of VIEW_EVENTS) bus?.on(event, schedule);
-    }
-    const bounds = pdfViewBounds(view);
-    const width = bounds.right - bounds.left;
-    const height = bounds.bottom - bounds.top;
-    Object.assign(layer.style, {
-      left: `${bounds.left}px`,
-      top: `${bounds.top}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-    });
-    if (width < 48 || height < 48) {
-      for (const entry of cards.values()) entry.hide();
-      return;
-    }
-
-    const visible = marks
-      .flatMap(({ item, position }) => {
-        const mark = projectPdfMark(view, position);
-        return mark && mark.bottom > bounds.top && mark.top < bounds.bottom
-          ? [{ item, position, mark }]
-          : [];
-      })
-      .sort((left, right) => left.mark.top - right.mark.top);
-    const visibleKeys = new Set<string>();
-    const ends = { left: GAP, right: GAP };
-    let nextMarkerTop = GAP;
-    let nextMarkerColumn = 0;
-    for (const { item, position, mark } of visible) {
-      const key = item.key;
-      visibleKeys.add(key);
-      let entry = cards.get(key);
-      if (!entry) {
-        entry = createCard(
-          doc,
-          reader,
-          item,
-          position,
-          actions,
-          () => {
-            opened = opened === key ? undefined : key;
-            requestFocus = opened === key;
-            schedule();
-          },
-          schedule,
-        );
-        cards.set(key, entry);
-        layer.append(entry.marker, entry.card);
+    if (dirtySidebar) {
+      dirtySidebar = false;
+      syncViews();
+      preview.refresh(enhanced);
+      const next = enhanced
+        ? doc.querySelector("#annotationsView .annotations")
+        : null;
+      if (next !== list) {
+        resize.disconnect();
+        list = next;
+        if (list) resize.observe(list);
       }
-      entry.render(item);
-      const open = opened === key;
-      const top = Math.max(
-        GAP,
-        (mark.top + mark.bottom) / 2 - bounds.top - MARKER / 2,
-      );
-      const placement = marginPlacement(mark, bounds.left, width);
-      if (placement && !open) {
-        const y = Math.max(top, ends[placement.side]);
-        entry.showCard(placement.left, y, placement.width, false);
-        const end = y + entry.card.offsetHeight;
-        // A nearby mark gets its own marker once the cards would obscure their neighbours.
-        if (end <= height - GAP && (entry.editing || y - top <= 64)) {
-          ends[placement.side] = end + GAP;
-          continue;
+      rows = new Map();
+      for (const row of list?.querySelectorAll<HTMLElement>(
+        "[data-sidebar-annotation-id]",
+      ) ?? []) {
+        const key = row.dataset.sidebarAnnotationId;
+        if (key) rows.set(key, row);
+      }
+    }
+    for (const view of views.values()) view.sync();
+    const paths = doc.createDocumentFragment();
+    const clip = list?.getBoundingClientRect();
+    if (
+      doc.body?.classList.contains("sidebar-open") &&
+      clip &&
+      clip.width &&
+      clip.height
+    ) {
+      marks ??= marksOf(reader);
+      const rtl = doc.documentElement?.getAttribute("dir") === "rtl";
+      const drawn = new Set<string>();
+      for (const { view } of views.values()) {
+        const pdf = view._iframeWindow?.PDFViewerApplication?.pdfViewer;
+        if (!pdf?.pagesCount) continue;
+        const bounds = pdfViewBounds(view);
+        const { ids } = pdf._getVisiblePages() as { ids: Set<number> };
+        for (const page of ids) {
+          for (const { key, color, position } of marks.get(page - 1) ?? []) {
+            if (drawn.has(key)) continue;
+            const row = rows.get(key)?.getBoundingClientRect();
+            if (!row?.width || row.bottom <= clip.top || row.top >= clip.bottom)
+              continue;
+            const mark = projectPdfMark(view, position);
+            if (
+              !mark ||
+              mark.bottom <= bounds.top ||
+              mark.top >= bounds.bottom ||
+              mark.right <= bounds.left ||
+              mark.left >= bounds.right
+            )
+              continue;
+            const x = rtl ? row.left : row.right;
+            const y =
+              (Math.max(row.top, clip.top) +
+                Math.min(row.bottom, clip.bottom)) /
+              2;
+            const endX = rtl
+              ? Math.min(bounds.right, mark.right)
+              : Math.max(bounds.left, mark.left);
+            const endY =
+              (Math.max(mark.top, bounds.top) +
+                Math.min(mark.bottom, bounds.bottom)) /
+              2;
+            const bend = (endX - x) * 0.42;
+            const path = doc.createElementNS(SVG, "path");
+            path.setAttribute("data-annotation-key", key);
+            path.setAttribute(
+              "d",
+              `M ${x} ${y} C ${x + bend} ${y}, ${endX - bend} ${endY}, ${endX} ${endY}`,
+            );
+            path.setAttribute("stroke", color);
+            path.setAttribute("stroke-width", "1.6");
+            path.setAttribute("opacity", ".75");
+            path.setAttribute("fill", "none");
+            paths.append(path);
+            drawn.add(key);
+          }
         }
       }
-      const markerY = Math.max(top, nextMarkerTop);
-      const markerX = Math.min(
-        width - MARKER - GAP,
-        Math.max(GAP, mark.pageRight - bounds.left - MARKER - GAP),
-      );
-      // At the bottom edge, use another column so nearby markers stay clickable.
-      if (markerY + MARKER > height - GAP) nextMarkerColumn++;
-      entry.showMarker(
-        Math.max(GAP, markerX - nextMarkerColumn * (MARKER + 3)),
-        Math.min(markerY, height - MARKER - GAP),
-      );
-      nextMarkerTop = markerY + MARKER + 3;
-      if (!open && !entry.editing) {
-        entry.card.hidden = true;
-        entry.marker.setAttribute("aria-expanded", "false");
-        continue;
-      }
-      const size = Math.min(MAX_CARD, width - GAP * 2);
-      const x = placement?.left ?? Math.max(GAP, markerX - size - GAP);
-      entry.showCard(Math.min(x, width - size - GAP), top, size, true);
-      entry.card.style.top = `${Math.max(GAP, Math.min(top, height - entry.card.offsetHeight - GAP))}px`;
-      if (requestFocus && open) {
-        requestFocus = false;
-        entry.card
-          .querySelector<HTMLButtonElement>("button:not([hidden])")
-          ?.focus();
-      }
     }
-    for (const [key, entry] of cards) {
-      if (visibleKeys.has(key)) continue;
-      if (entry.editing) {
-        entry.hide();
-        continue;
-      }
-      entry.remove();
-      cards.delete(key);
-    }
+    layer.replaceChildren(paths);
   }
 
   schedule();
   return {
+    setEnhanced(enabled: boolean) {
+      if (enhanced === enabled) return;
+      enhanced = enabled;
+      dirtySidebar = true;
+      schedule();
+    },
     refresh() {
-      marks = annotationsOf(reader);
+      marks = undefined;
+      dirtySidebar = true;
       schedule();
     },
     dispose() {
       disposed = true;
       if (frame !== undefined) win.cancelAnimationFrame(frame);
+      observer.disconnect();
       resize.disconnect();
-      viewWindow.document.removeEventListener("scroll", schedule, true);
-      viewWindow.removeEventListener("resize", schedule);
-      for (const event of VIEW_EVENTS) bus?.off(event, schedule);
+      doc.removeEventListener("scroll", schedule, true);
+      win.removeEventListener("resize", schedule);
+      for (const view of views.values()) view.dispose();
+      preview.destroy();
+      mathStyle.remove();
+      releaseUIStyles();
       layer.remove();
     },
-  };
-}
-
-function marginPlacement(mark: ProjectedMark, origin: number, width: number) {
-  const before = mark.pageLeft - origin - GAP * 2;
-  const after = width - (mark.pageRight - origin) - GAP * 2;
-  if (Math.max(before, after) < MIN_CARD) return;
-  if (after >= before) {
-    return {
-      side: "right" as const,
-      left: mark.pageRight - origin + GAP,
-      width: Math.min(after, MAX_CARD),
-    };
-  }
-  const size = Math.min(before, MAX_CARD);
-  return {
-    side: "left" as const,
-    left: mark.pageLeft - origin - GAP - size,
-    width: size,
   };
 }
 
@@ -455,70 +302,41 @@ export function mountMarginaliaReader(actions: ReaderActions) {
     doc: Document,
     append: (button: HTMLButtonElement) => void,
   ) {
-    const views = new Map<PdfView, ReturnType<typeof attachView>>();
-    const style = h(doc, "style", {}, MARGINALIA_STYLES);
-    doc.head?.append(style);
     let active = true;
-    const label = getString("marginalia-reader-toolbar");
+    const sidebar = attachSidebar(doc, reader, actions);
     const button = iconButton(
       doc,
-      label,
-      PanelRight,
+      getString("marginalia-reader-toolbar"),
+      PanelLeft,
       () => {
-        active = !active;
+        active = !active || !doc.body?.classList.contains("sidebar-open");
+        if (active) {
+          if (!doc.body?.classList.contains("sidebar-open"))
+            doc
+              .querySelector<HTMLButtonElement>(".toolbar .sidebar-toggle")
+              ?.click();
+          reader._internalReader?.setSidebarView("annotations");
+        }
         sync();
       },
       "toolbar-button sap-marginalia-toggle",
     );
     button.dataset.tabstop = "1";
-    button.hidden = !actions.enabled();
     append(button);
-    const observer = new (Zotero.getMainWindow().MutationObserver)(
-      (changes: MutationRecord[]) => {
-        if (
-          changes.some(
-            ({ target }) =>
-              target?.nodeType === 1 &&
-              !(target as Element).closest(".sap-marginalia-layer"),
-          )
-        )
-          sync();
-      },
-    );
-    if (doc.body)
-      observer.observe(doc.body, { childList: true, subtree: true });
 
     function sync() {
       const enabled = actions.enabled();
       button.hidden = !enabled;
       button.setAttribute("aria-pressed", String(active && enabled));
       button.classList.toggle("active", active && enabled);
-      const open =
-        active && enabled
-          ? readerPdfViews(reader).filter(
-              (view) =>
-                view._iframe?.isConnected && view._iframeWindow?.document?.body,
-            )
-          : [];
-      for (const [view, attached] of views) {
-        if (open.includes(view)) continue;
-        attached.dispose();
-        views.delete(view);
-      }
-      for (const view of open) {
-        if (!views.has(view))
-          views.set(view, attachView(doc, reader, view, actions));
-      }
+      sidebar.setEnhanced(active && enabled);
     }
+
     doc.defaultView!.addEventListener("unload", dispose, { once: true });
-    void reader._initPromise.then(sync, () => {});
     function dispose() {
-      observer.disconnect();
       doc.defaultView?.removeEventListener("unload", dispose);
-      for (const view of views.values()) view.dispose();
-      views.clear();
+      sidebar.dispose();
       button.remove();
-      style.remove();
       readers.delete(reader);
     }
     sync();
@@ -529,7 +347,7 @@ export function mountMarginaliaReader(actions: ReaderActions) {
       },
       refresh() {
         sync();
-        for (const view of views.values()) view.refresh();
+        sidebar.refresh();
       },
       dispose,
     };

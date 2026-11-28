@@ -19,7 +19,7 @@ const MIN_WIDTH = 300;
 const MAX_WIDTH = 640;
 
 interface ChatSidebar {
-  askFromAnnotation(source: AnnotationSource): void;
+  askAnnotation(source: AnnotationSource): void;
   dispose(): void;
 }
 
@@ -157,7 +157,7 @@ export function mountChatSidebar(
     askPassage,
   );
   function askPassage(selection: SelectedText, source?: AnnotationSource) {
-    context.attach(selection);
+    context.attach(source ? { ...selection, comment: undefined } : selection);
     if (panel.hidden) setOpen(true);
     view?.setAnnotationSource(source);
   }
@@ -181,7 +181,7 @@ export function mountChatSidebar(
   button.addEventListener("command", () => setOpen(panel.hidden));
 
   return {
-    askFromAnnotation(source) {
+    askAnnotation(source) {
       const selection = selectionFromAnnotation(source);
       if (selection) askPassage(selection, source);
     },

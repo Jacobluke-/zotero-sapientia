@@ -26,7 +26,13 @@ import {
 } from "./library-session";
 import { foldUpdate, type ChatMessage, type TurnContext } from "./transcript";
 
-export type { AssistantBlock, ChatMessage, TurnContext } from "./transcript";
+export type {
+  AssistantBlock,
+  AssistantMessage,
+  AssistantTool,
+  ChatMessage,
+  TurnContext,
+} from "./transcript";
 
 export type ConnectionState =
   "disconnected" | "connecting" | "connected" | "error";
@@ -129,6 +135,12 @@ export class ChatController {
     return this.library
       ? this.libraryProfileId || getLibraryDefaultModel()?.profileId || ""
       : getDefaultProfileId();
+  }
+
+  get selectedAgentModel(): { profileId: string; modelId?: string } {
+    return this.connection && this.profileId
+      ? { profileId: this.profileId, modelId: this.state.models?.currentId }
+      : { profileId: this.selectedProfileId };
   }
 
   setLibraryWrites(patch: Partial<NonNullable<ChatState["libraryWrites"]>>) {
@@ -762,9 +774,8 @@ export class ChatController {
     ) {
       return;
     }
-    this.update({
-      messages: foldUpdate(this.state.messages, update),
-    });
+    const messages = foldUpdate(this.state.messages, update, this.library);
+    if (messages !== this.state.messages) this.update({ messages });
   }
 
   private endTurn(stopReason: acp.StopReason): void {
@@ -774,6 +785,7 @@ export class ChatController {
       return;
     }
     turn.abort.abort();
+    const now = Date.now();
     this.update({
       execution: "idle",
       messages: this.state.messages.map((message) =>
@@ -781,7 +793,8 @@ export class ChatController {
           ? {
               ...message,
               stopReason,
-              thinkingEndedAt: message.thinkingEndedAt ?? Date.now(),
+              thinkingEndedAt: message.thinkingEndedAt ?? now,
+              ...(this.library && { endedAt: now }),
             }
           : message,
       ),

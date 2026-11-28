@@ -1,4 +1,5 @@
-import { h } from "../ui/dom";
+import { PenLine } from "lucide";
+import { h, lucideIcon } from "../ui/dom";
 
 const dotCount = 44;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -19,5 +20,17 @@ export function thinkingOrb(doc: Document): HTMLElement {
     "span",
     { class: "sap-thinking-orb", "aria-hidden": "true" },
     ...dots.map((style) => h(doc, "span", { style })),
+  );
+}
+
+export function writingIcon(doc: Document): HTMLElement {
+  return h(
+    doc,
+    "span",
+    {
+      class: "sap-writing-icon sap-library-writing-icon",
+      "aria-hidden": "true",
+    },
+    lucideIcon(doc, PenLine, 16),
   );
 }

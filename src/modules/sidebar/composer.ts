@@ -34,7 +34,7 @@ export function createComposer(
 ) {
   const window = doc.defaultView!;
   const input = h(doc, "textarea", {
-    class: "sap-chat-input",
+    class: "sap-chat-input sap-ui-field",
     rows: 2,
     placeholder: getString("composer-placeholder"),
     "aria-label": getString("composer-placeholder"),
@@ -60,7 +60,7 @@ export function createComposer(
   const element = h(
     doc,
     "div",
-    { class: "sap-chat-composer" },
+    { class: "sap-chat-composer sap-ui-panel" },
     h(
       doc,
       "div",

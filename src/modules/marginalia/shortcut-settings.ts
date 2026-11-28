@@ -9,14 +9,14 @@ import {
   setSelectionShortcut,
 } from "./shortcut-prefs";
 
-export function createSelectionShortcutSettings(doc: Document): HTMLElement {
+export function createSelectionShortcutRows(doc: Document): HTMLElement[] {
   const shortcutLabel = getString("marginalia-shortcut-binding");
   const promptLabel = getString("marginalia-shortcut-prompt");
   let capturing = false;
   const binding = h(doc, "button", {
     id: "sapientia-selection-shortcut",
     type: "button",
-    class: "sap-prefs-button",
+    class: "sap-ui-button",
     click: () => {
       capturing = true;
       render();
@@ -50,12 +50,11 @@ export function createSelectionShortcutSettings(doc: Document): HTMLElement {
       render();
       binding.focus();
     },
-    "sap-prefs-button-icon",
   );
   const prompt = h(doc, "textarea", {
     id: "sapientia-selection-prompt",
-    class: "sap-prefs-input",
-    rows: 3,
+    class: "sap-ui-field",
+    rows: 2,
     input: () => setSelectionPrompt(prompt.value),
     blur: () => {
       prompt.value = getSelectionPrompt();
@@ -70,37 +69,25 @@ export function createSelectionShortcutSettings(doc: Document): HTMLElement {
       : value || getString("marginalia-shortcut-unassigned");
     binding.textContent = status;
     binding.setAttribute("aria-label", `${shortcutLabel}: ${status}`);
+    binding.dataset.variant = capturing ? "primary" : "default";
     clear.disabled = !value;
   }
 
   render();
-  return h(
-    doc,
-    "div",
-    { class: "sap-prefs-editor" },
+  return [
     h(
       doc,
       "div",
-      { class: "sap-prefs-field" },
-      h(
-        doc,
-        "label",
-        { class: "sap-prefs-field-label", for: binding.id },
-        shortcutLabel,
-      ),
-      h(doc, "div", { class: "sap-prefs-select-field" }, binding, clear),
+      { class: "sap-ui-list-row sap-prefs-option" },
+      h(doc, "label", { for: binding.id }, shortcutLabel),
+      h(doc, "div", { class: "sap-prefs-option-actions" }, binding, clear),
     ),
     h(
       doc,
       "div",
-      { class: "sap-prefs-field" },
-      h(
-        doc,
-        "label",
-        { class: "sap-prefs-field-label", for: prompt.id },
-        promptLabel,
-      ),
+      { class: "sap-ui-list-row sap-prefs-option sap-prefs-option-multiline" },
+      h(doc, "label", { for: prompt.id }, promptLabel),
       prompt,
     ),
-  );
+  ];
 }

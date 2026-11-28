@@ -1,23 +1,23 @@
-import {
-  MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  SquarePen,
-} from "lucide";
+import { PanelLeftClose, PanelLeftOpen, SquarePen, Trash2 } from "lucide";
 import { config } from "../../package.json";
 import { ChatController, type ChatState } from "../chat/controller";
 import {
   createLibraryThreadId,
+  deleteLibraryThread,
   loadLibraryHistory,
   setActiveLibraryThread,
   type LibraryThreadSummary,
 } from "../chat/library-session";
 import { getString } from "../utils/locale";
 import { logError } from "../utils/log";
+import { createLibraryRun } from "./library-run";
+import { LIBRARY_RUN_STYLES } from "./library-run-styles";
 import { LIBRARY_STYLES } from "./library-styles";
 import { CHAT_STYLES } from "./sidebar/styles";
 import { createChatView, type ChatView } from "./sidebar/view";
 import { h, iconButton, lucideIcon, setIconButton } from "./ui/dom";
+import { createConfirmation, dismissOnEscape } from "./ui/overlay";
+import { ensureUIStyles } from "./ui/styles";
 
 export const LIBRARY_BUTTON_ID = "sapientia-library-agent-button";
 
@@ -30,6 +30,8 @@ export function createLibraryWindow() {
   let stopping = false;
 
   function mountWorkspace(doc: Document, root: Element) {
+    const win = doc.defaultView!;
+    const releaseUIStyles = ensureUIStyles(doc);
     let selected: string | undefined;
     let currentChat:
       | {
@@ -40,6 +42,11 @@ export function createLibraryWindow() {
       | undefined;
     let disposed = false;
     let changing = Promise.resolve();
+    let mode: "chat" | "run" = "chat";
+    let inspectedMessage: string | undefined;
+    let runTrigger: HTMLButtonElement | undefined;
+    let progressPreference: boolean | undefined;
+    let pendingApproval = false;
     const chatsLabel = getString("library-chats");
     const heading = h(doc, "h2", {}, chatsLabel);
     const threads = h(doc, "div", { class: "sap-library-threads" });
@@ -50,13 +57,26 @@ export function createLibraryWindow() {
       heading,
       threads,
     );
+    const deleteTitle = getString("library-delete-chat");
+    let deleteTarget: string | undefined;
+    const deleteDialog = createConfirmation(doc, {
+      title: deleteTitle,
+      confirm: deleteTitle,
+      cancel: getString("prefs-agent-cancel"),
+      onConfirm() {
+        if (deleteTarget) removeChat(deleteTarget);
+      },
+    });
+    deleteDialog.element.classList.add("sap-library-delete-dialog");
+    deleteDialog.confirm.classList.add("sap-library-delete-confirm");
     const newChatLabel = getString("library-new-chat");
     const newChat = h(
       doc,
       "button",
       {
         type: "button",
-        class: "sap-library-new-chat",
+        class: "sap-ui-button sap-library-new-chat",
+        "data-variant": "quiet",
         "aria-label": newChatLabel,
         title: newChatLabel,
         click: () => {
@@ -70,7 +90,35 @@ export function createLibraryWindow() {
       lucideIcon(doc, SquarePen, 15),
       h(doc, "span", {}, newChatLabel),
     );
-    const surface = h(doc, "main", { class: "sap-library-surface" });
+    const surface = h(doc, "main", {
+      class: "sap-ui-panel sap-library-surface",
+    });
+    const runView = createLibraryRun(doc, {
+      closeProgress,
+      openRun,
+      closeRun() {
+        mode = "chat";
+        inspectedMessage = undefined;
+        renderWorkspace();
+        if (runTrigger?.isConnected) runTrigger.focus();
+        else currentChat?.view.element.querySelector("textarea")?.focus();
+        runTrigger = undefined;
+      },
+      stop: () => void currentChat?.chat.stop(),
+      toggleProgress,
+    });
+    runView.progress.id = "sap-library-inspector";
+    runView.progress.classList.add("sap-ui-panel", "sap-library-inspector");
+    runView.progress.setAttribute("inert", "");
+    runView.progress.setAttribute("aria-hidden", "true");
+    dismissOnEscape(runView.progress, closeProgress);
+    const inspectorSlot = h(
+      doc,
+      "div",
+      { class: "sap-library-inspector-slot" },
+      runView.progress,
+    );
+    surface.append(runView.run);
     const toggle = iconButton(
       doc,
       getString("library-hide-history"),
@@ -85,19 +133,89 @@ export function createLibraryWindow() {
     const shell = h(
       doc,
       "div",
-      { class: "sap-library-shell" },
+      { class: "sap-ui sap-library-shell" },
       h(
         doc,
         "nav",
         { class: "sap-library-nav", "aria-label": chatsLabel },
-        h(doc, "div", { class: "sap-library-nav-actions" }, newChat, toggle),
+        h(doc, "div", { class: "sap-library-nav-actions" }, toggle, newChat),
         history,
       ),
       surface,
+      inspectorSlot,
     );
+    const narrow = win.matchMedia("(max-width: 900px)");
+    narrow?.addEventListener("change", renderWorkspace);
+
+    function openRun(messageId?: string, trigger?: HTMLButtonElement) {
+      mode = "run";
+      inspectedMessage = messageId;
+      runTrigger = trigger;
+      if (narrow?.matches && !pendingApproval) progressPreference = false;
+      renderWorkspace();
+      runView.run.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+
+    function toggleProgress() {
+      progressPreference = shell.dataset.progress !== "true";
+      renderWorkspace();
+    }
+
+    function closeProgress() {
+      focusProgressToggle();
+      progressPreference = false;
+      renderWorkspace();
+    }
+
+    function focusProgressToggle() {
+      const button =
+        mode === "run"
+          ? runView.run.querySelector<HTMLButtonElement>(
+              ".sap-library-run-toggle",
+            )
+          : currentChat?.view.element.querySelector<HTMLButtonElement>(
+              ".sap-library-progress-toggle",
+            );
+      button?.focus();
+    }
+
+    function renderWorkspace() {
+      const state = currentChat?.chat.getState();
+      const hasRun = Boolean(
+        state?.messages.some(({ role }) => role === "assistant"),
+      );
+      const showProgress = hasRun && (progressPreference ?? !narrow?.matches);
+      shell.dataset.progress = String(showProgress);
+      shell.dataset.presentation = mode;
+      runView.run.hidden = mode !== "run";
+      if (!showProgress && runView.progress.contains(doc.activeElement))
+        focusProgressToggle();
+      runView.progress.toggleAttribute("inert", !showProgress);
+      runView.progress.setAttribute("aria-hidden", String(!showProgress));
+      if (currentChat) {
+        currentChat.view.element.hidden = mode !== "chat";
+        const button =
+          currentChat.view.element.querySelector<HTMLButtonElement>(
+            ".sap-library-progress-toggle",
+          );
+        if (button) {
+          button.hidden = !hasRun;
+          button.setAttribute("aria-controls", runView.progress.id);
+          button.setAttribute("aria-expanded", String(showProgress));
+          button.dataset.needsInput = String(pendingApproval);
+        }
+      }
+      if (!state) return;
+      runView.setPresentation(mode);
+      runView.setProgressOpen(showProgress);
+      runView.render(state, undefined, inspectedMessage);
+    }
     function renderHistoryVisibility() {
       shell.dataset.historyCollapsed = String(historyCollapsed);
-      history.hidden = historyCollapsed;
+      if (historyCollapsed && history.contains(doc.activeElement))
+        toggle.focus();
+      history.toggleAttribute("inert", historyCollapsed);
+      history.setAttribute("aria-hidden", String(historyCollapsed));
       toggle.setAttribute("aria-expanded", String(!historyCollapsed));
       setIconButton(
         toggle,
@@ -113,28 +231,49 @@ export function createLibraryWindow() {
         rel: "stylesheet",
         href: `chrome://${config.addonRef}/content/styles/katex.css`,
       }),
-      h(doc, "style", {}, CHAT_STYLES + LIBRARY_STYLES),
+      h(doc, "style", {}, CHAT_STYLES + LIBRARY_STYLES + LIBRARY_RUN_STYLES),
       shell,
     );
+    shell.append(deleteDialog.element);
 
     function renderThreads(entries: LibraryThreadSummary[]) {
       heading.hidden = entries.length === 0;
       threads.replaceChildren(
-        ...entries.map(({ id, title }) =>
-          h(
+        ...entries.map((entry) => {
+          const deleteLabel = getString("library-delete-chat-title", {
+            title: entry.title,
+          });
+          const deleteButton = iconButton(
             doc,
-            "button",
-            {
-              type: "button",
-              title,
-              "data-thread-id": id,
-              "aria-current": id === selected ? "true" : null,
-              click: () => select(id),
+            deleteLabel,
+            Trash2,
+            () => {
+              deleteTarget = entry.id;
+              deleteDialog.open(deleteLabel, deleteButton);
             },
-            lucideIcon(doc, MessageSquare, 15),
-            h(doc, "span", {}, title),
-          ),
-        ),
+            "sap-library-delete-thread",
+          );
+          return h(
+            doc,
+            "div",
+            { class: "sap-ui-list-row sap-library-thread" },
+            h(
+              doc,
+              "button",
+              {
+                type: "button",
+                class: "sap-ui-button",
+                "data-variant": "quiet",
+                title: entry.title,
+                "data-thread-id": entry.id,
+                "aria-current": entry.id === selected ? "true" : null,
+                click: () => select(entry.id),
+              },
+              h(doc, "span", {}, entry.title),
+            ),
+            deleteButton,
+          );
+        }),
       );
       newChat.setAttribute(
         "aria-current",
@@ -158,42 +297,115 @@ export function createLibraryWindow() {
       await previous.chat.shutdown();
     }
 
+    async function openChat(id: string) {
+      if (disposed || selected === id) return;
+      await closeChat();
+      if (disposed) return;
+      const chat = new ChatController(undefined, true, id);
+      if (permissions) chat.setLibraryWrites(permissions);
+      await chat.loadLibrary();
+      if (disposed) return;
+      await setActiveLibraryThread(id);
+      if (disposed) return;
+      selected = id;
+      mode = "chat";
+      inspectedMessage = undefined;
+      runTrigger = undefined;
+      pendingApproval = false;
+      const view = createChatView(doc, chat, undefined, undefined, {
+        requests: runView.requests,
+        toggleProgress,
+        openRun,
+      });
+      let execution = chat.getState().execution;
+      let awaitingWrite = false;
+      function updateApproval() {
+        const awaiting =
+          awaitingWrite || Boolean(chat.getState().agentPermission);
+        if (awaiting && !pendingApproval) progressPreference = true;
+        if (awaiting !== pendingApproval) {
+          pendingApproval = awaiting;
+          renderWorkspace();
+        }
+      }
+      const unsubscribeWrite = chat.writes.subscribe((review) => {
+        awaitingWrite = review?.phase === "pending";
+        updateApproval();
+      });
+      const unsubscribeChat = chat.subscribe((state) => {
+        updateApproval();
+        renderWorkspace();
+        if (execution === state.execution) return;
+        execution = state.execution;
+        // The controller queues its save after notifying the view.
+        void Promise.resolve()
+          .then(() => chat.flushLibrary())
+          .then(refreshThreads)
+          .catch((error) =>
+            logError("Could not refresh Library Agent history", error),
+          );
+      });
+      currentChat = {
+        chat,
+        view,
+        unsubscribe() {
+          unsubscribeWrite();
+          unsubscribeChat();
+        },
+      };
+      surface.append(view.element);
+      renderWorkspace();
+      view.setVisible(true);
+      view.element.querySelector("textarea")?.focus();
+      void chat.warm();
+      await refreshThreads();
+    }
+
     function select(id: string) {
       changing = changing
-        .then(async () => {
-          if (disposed || selected === id) return;
-          await closeChat();
-          if (disposed) return;
-          const chat = new ChatController(undefined, true, id);
-          if (permissions) chat.setLibraryWrites(permissions);
-          await chat.loadLibrary();
-          if (disposed) return;
-          await setActiveLibraryThread(id);
-          if (disposed) return;
-          selected = id;
-          const view = createChatView(doc, chat);
-          let execution = chat.getState().execution;
-          const unsubscribe = chat.subscribe((state) => {
-            if (execution === state.execution) return;
-            execution = state.execution;
-            // The controller queues its save after notifying the view.
-            void Promise.resolve()
-              .then(() => chat.flushLibrary())
-              .then(refreshThreads)
-              .catch((error) =>
-                logError("Could not refresh Library Agent history", error),
-              );
-          });
-          currentChat = { chat, view, unsubscribe };
-          surface.append(view.element);
-          view.setVisible(true);
-          view.element.querySelector("textarea")?.focus();
-          void chat.warm();
-          await refreshThreads();
-        })
+        .then(() => openChat(id))
         .catch((error) =>
           logError("Could not open a Library Agent chat", error),
         );
+    }
+
+    function removeChat(id: string) {
+      const confirm = deleteDialog.confirm;
+      confirm.disabled = true;
+      changing = changing
+        .then(async () => {
+          if (disposed) return;
+          const wasSelected = selected === id;
+          if (wasSelected) {
+            await closeChat();
+            selected = undefined;
+          }
+          try {
+            const next = await deleteLibraryThread(id);
+            deleteDialog.close();
+            if (wasSelected) await openChat(next);
+            else {
+              await refreshThreads();
+              if (selected)
+                threads
+                  .querySelector<HTMLButtonElement>('[aria-current="true"]')
+                  ?.focus();
+            }
+          } catch (error) {
+            logError("Could not delete a Library Agent chat", error);
+            deleteDialog.error.textContent = getString(
+              "library-delete-chat-error",
+            );
+            deleteDialog.error.hidden = false;
+            if (wasSelected) await openChat(id);
+          }
+        })
+        .catch((error) =>
+          logError("Could not restore a Library Agent chat", error),
+        )
+        .finally(() => {
+          confirm.disabled = false;
+        });
     }
 
     void loadLibraryHistory()
@@ -206,8 +418,11 @@ export function createLibraryWindow() {
 
     return async () => {
       disposed = true;
+      narrow?.removeEventListener("change", renderWorkspace);
+      runView.destroy();
       await changing;
       await closeChat();
+      releaseUIStyles();
     };
   }
 
@@ -221,7 +436,7 @@ export function createLibraryWindow() {
     const window = parent.openDialog(
       `chrome://${config.addonRef}/content/library-agent.xhtml`,
       "sapientia-library-agent",
-      "chrome,centerscreen,resizable,width=780,height=720",
+      "chrome,centerscreen,resizable,width=1240,height=800",
     ) as Window;
     current = window;
     function mountView() {

@@ -17,6 +17,7 @@ import {
   writeAllowed,
 } from "../../writes/request";
 import { h, lucideIcon } from "../ui/dom";
+import { dismissOnEscape, menuNavigation } from "../ui/overlay";
 
 let nextPermissionID = 0;
 
@@ -40,7 +41,8 @@ export function createComposerPermissions(
     "button",
     {
       type: "button",
-      class: "sap-permission-trigger",
+      class: "sap-permission-trigger sap-ui-button",
+      "data-variant": "quiet",
       "aria-controls": id,
       "aria-haspopup": "menu",
       "aria-expanded": "false",
@@ -89,7 +91,7 @@ export function createComposerPermissions(
     doc,
     "div",
     {
-      class: "sap-permission-panel",
+      class: "sap-permission-panel sap-ui-popover",
       popover: "auto",
       id,
       role: "menu",
@@ -120,7 +122,7 @@ export function createComposerPermissions(
       doc,
       "button",
       {
-        class: "sap-permission-option",
+        class: "sap-permission-option sap-ui-list-row",
         type: "button",
         tabindex: -1,
         role: toggle ? "menuitemcheckbox" : "menuitemradio",
@@ -238,30 +240,10 @@ export function createComposerPermissions(
       String(panel.matches(":popover-open")),
     ),
   );
+  dismissOnEscape(panel, () => close(true));
+  menuNavigation(panel);
   panel.addEventListener("keydown", (event) => {
-    const key = (event as KeyboardEvent).key;
-    if (key === "Escape") {
-      event.preventDefault();
-      close(true);
-    } else if (key === "Tab") {
-      close(true);
-    } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
-      event.preventDefault();
-      const options = [approval, otherMode, tagDeletion].filter(
-        ({ disabled }) => !disabled,
-      );
-      const current = options.findIndex(
-        (option) => option === doc.activeElement,
-      );
-      const step = key === "ArrowUp" ? -1 : 1;
-      const next =
-        key === "Home"
-          ? 0
-          : key === "End"
-            ? options.length - 1
-            : (current + step + options.length) % options.length;
-      options[next].focus();
-    }
+    if ((event as KeyboardEvent).key === "Tab") close(true);
   });
   const resize = () => {
     if (panel.matches(":popover-open")) position();
